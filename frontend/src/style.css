@@ -1,0 +1,476 @@
+/* 灵境对谈 — 全局样式 */
+/* 深浅双主题系统 */
+
+@import url('https://fonts.googleapis.com/css2?family=Noto+Serif:ital,wght@0,400;0,700;1,400&family=Manrope:wght@300;400;500;600&family=Space+Grotesk:wght@300;500;700&display=swap');
+
+:root {
+  /* 字体系统 */
+  --font-sans: 'Manrope', system-ui, -apple-system, sans-serif;
+  --font-headline: 'Noto Serif', serif;
+  --font-body: 'Manrope', sans-serif;
+  --font-label: 'Space Grotesk', sans-serif;
+
+  /* Celestial Arcane 配色 - 浅色模式 */
+  --color-primary: #775a19;
+  --color-primary-container: #c5a059;
+  --color-on-primary: #ffffff;
+
+  --color-secondary: #5f5e5e;
+  --color-secondary-container: #e4e2e1;
+
+  --color-tertiary: #685d49;
+  --color-tertiary-container: #b1a48d;
+
+  --color-background: #fcf9f3;
+  --color-surface: #fcf9f3;
+  --color-surface-container-low: #f5f3ef;
+  --color-on-surface: #1c1c18;
+  --color-on-surface-variant: #4e4639;
+
+  --color-outline: #7f7667;
+  --color-outline-variant: #d1c5b4;
+
+  /* 旧变量保持兼容 */
+  --primary: #775a19;
+  --primary-container: #c5a059;
+  --on-primary: #ffffff;
+
+  --secondary: #6b5b4a;
+  --secondary-container: #f5ebe0;
+  --on-secondary: #ffffff;
+
+  --tertiary: #8b7355;
+  --tertiary-container: #f5e6d0;
+
+  --surface: #faf9f7;
+  --surface-card: #ffffff;
+  --surface-card-border: rgba(140, 133, 120, 0.12);
+  --surface-container-low: #f5f3ef;
+  --surface-container-lowest: #ffffff;
+  --surface-container-highest: #e8e4dd;
+
+  --on-surface: #1a1612;
+  --on-surface-variant: #5c5549;
+
+  --outline: #8c8578;
+  --outline-variant: rgba(140, 133, 120, 0.15);
+
+  --input-bg: #ffffff;
+  --input-border: rgba(140, 133, 120, 0.2);
+
+  --radius: 10px;
+  --radius-lg: 16px;
+  --radius-xl: 24px;
+
+  --shadow: rgba(26, 22, 18, 0.06);
+  --shadow-lg: rgba(26, 22, 18, 0.1);
+
+  /* 装饰光球 */
+  --orb-color-1: rgba(200, 180, 150, 0.4);
+  --orb-color-2: rgba(180, 160, 130, 0.3);
+
+  /* 玻璃态 */
+  --glass-bg: rgba(255, 255, 255, 0.85);
+  --glass-border: rgba(140, 133, 120, 0.1);
+
+  /* 角色主题色 */
+  --zxf-primary: #2563eb;
+  --zxf-bg: #eff6ff;
+  --zxf-border: #93c5fd;
+  --zxf-icon-bg: #dbeafe;
+
+  --tjc-primary: #db2777;
+  --tjc-bg: #fdf2f8;
+  --tjc-border: #f9a8d4;
+  --tjc-icon-bg: #fce7f3;
+
+  --elon-primary: #d97706;
+  --elon-bg: #fffbeb;
+  --elon-border: #fcd34d;
+  --elon-icon-bg: #fef3c7;
+
+  --custom-primary: #7c3aed;
+  --custom-bg: #f5f3ff;
+  --custom-border: #c4b5fd;
+  --custom-icon-bg: #ede9fe;
+
+  /* 占卜紫色主题 */
+  --div-primary: #7c3aed;
+  --div-bg: #f5f3ff;
+  --div-border: #c4b5fd;
+  --div-icon-bg: #ede9fe;
+  --div-glow: rgba(124, 58, 237, 0.15);
+  --div-gradient: linear-gradient(135deg, #4c1d95, #7c3aed, #a78bfa);
+
+  /* Toast */
+  --toast-success-bg: #f0fdf4;
+  --toast-success-text: #16a34a;
+  --toast-success-border: #bbf7d0;
+  --toast-error-bg: #fef2f2;
+  --toast-error-text: #dc2626;
+  --toast-error-border: #fecaca;
+
+  /* 浅色模式 - 首页（金色神秘主题） */
+  --landing-bg: #fafafa;
+  --landing-text-primary: #1a1a1a;
+  --landing-text-secondary: #666666;
+  --landing-gold: #B8860B;
+  --landing-gold-light: #D4AF37;
+  --landing-card-bg: #ffffff;
+  --landing-card-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+
+  /* 浅色模式 - 欢迎页 */
+  --welcome-bg: linear-gradient(180deg, #f5f3ef 0%, #e8f5e9 50%, #fff9e6 100%);
+  --welcome-card-bg: rgba(255, 255, 255, 0.9);
+  --welcome-card-border: rgba(0, 0, 0, 0.08);
+  --welcome-card-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+
+  /* 金色渐变按钮 */
+  --gold-gradient: linear-gradient(135deg, #D4AF37 0%, #C9A961 100%);
+  --gold-gradient-hover: linear-gradient(135deg, #E5C158 0%, #D4AF37 100%);
+
+  /* 彩色图标背景 */
+  --icon-blue-bg: #e0f2fe;
+  --icon-blue-color: #0284c7;
+  --icon-pink-bg: #fce7f3;
+  --icon-pink-color: #db2777;
+  --icon-orange-bg: #ffedd5;
+  --icon-orange-color: #ea580c;
+  --icon-purple-bg: #f3e8ff;
+  --icon-purple-color: #9333ea;
+}
+
+/* ===== 深色主题 ===== */
+[data-theme="dark"] {
+  --primary: #c9a96e;
+  --primary-container: rgba(201, 169, 110, 0.15);
+  --on-primary: #0f0d1a;
+
+  --secondary: #b8a898;
+  --secondary-container: rgba(184, 168, 152, 0.12);
+  --on-secondary: #0f0d1a;
+
+  --tertiary: #d4b896;
+  --tertiary-container: rgba(212, 184, 150, 0.12);
+
+  --surface: #0f0d1a;
+  --surface-card: rgba(255, 255, 255, 0.06);
+  --surface-card-border: rgba(255, 255, 255, 0.1);
+  --surface-container-low: rgba(255, 255, 255, 0.04);
+  --surface-container-lowest: rgba(255, 255, 255, 0.06);
+  --surface-container-highest: rgba(255, 255, 255, 0.08);
+
+  --on-surface: #f0ece4;
+  --on-surface-variant: #9a948a;
+
+  --outline: rgba(255, 255, 255, 0.15);
+  --outline-variant: rgba(255, 255, 255, 0.08);
+
+  --input-bg: rgba(255, 255, 255, 0.06);
+  --input-border: rgba(255, 255, 255, 0.12);
+
+  --shadow: rgba(0, 0, 0, 0.2);
+  --shadow-lg: rgba(0, 0, 0, 0.3);
+
+  --orb-color-1: rgba(100, 80, 200, 0.25);
+  --orb-color-2: rgba(60, 120, 200, 0.15);
+
+  --glass-bg: rgba(15, 13, 26, 0.8);
+  --glass-border: rgba(255, 255, 255, 0.08);
+
+  --zxf-primary: #60a5fa;
+  --zxf-bg: rgba(37, 99, 235, 0.12);
+  --zxf-border: rgba(96, 165, 250, 0.2);
+  --zxf-icon-bg: rgba(37, 99, 235, 0.15);
+
+  --tjc-primary: #f472b6;
+  --tjc-bg: rgba(219, 39, 119, 0.12);
+  --tjc-border: rgba(244, 114, 182, 0.2);
+  --tjc-icon-bg: rgba(219, 39, 119, 0.15);
+
+  --elon-primary: #fbbf24;
+  --elon-bg: rgba(217, 119, 6, 0.12);
+  --elon-border: rgba(251, 191, 36, 0.2);
+  --elon-icon-bg: rgba(217, 119, 6, 0.15);
+
+  --custom-primary: #a78bfa;
+  --custom-bg: rgba(124, 58, 237, 0.12);
+  --custom-border: rgba(167, 139, 250, 0.2);
+  --custom-icon-bg: rgba(124, 58, 237, 0.15);
+
+  /* 占卜紫色主题（深色） */
+  --div-primary: #a78bfa;
+  --div-bg: rgba(124, 58, 237, 0.12);
+  --div-border: rgba(167, 139, 250, 0.2);
+  --div-icon-bg: rgba(124, 58, 237, 0.15);
+  --div-glow: rgba(167, 139, 250, 0.2);
+  --div-gradient: linear-gradient(135deg, #3b0764, #6d28d9, #a78bfa);
+
+  --toast-success-bg: rgba(22, 163, 74, 0.15);
+  --toast-success-text: #4ade80;
+  --toast-success-border: rgba(22, 163, 74, 0.3);
+  --toast-error-bg: rgba(220, 38, 38, 0.15);
+  --toast-error-text: #f87171;
+  --toast-error-border: rgba(220, 38, 38, 0.3);
+
+  /* 深色模式 - 首页 */
+  --landing-bg: #0f0f0f;
+  --landing-text-primary: #f5f5f5;
+  --landing-text-secondary: #a0a0a0;
+  --landing-gold: #D4AF37;
+  --landing-gold-light: #E5C158;
+  --landing-card-bg: rgba(255, 255, 255, 0.05);
+  --landing-card-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+
+  /* 深色模式 - 欢迎页 */
+  --welcome-bg: linear-gradient(180deg, #1a1a1a 0%, #0f1419 50%, #0a0e12 100%);
+  --welcome-card-bg: rgba(255, 255, 255, 0.06);
+  --welcome-card-border: rgba(255, 255, 255, 0.1);
+  --welcome-card-blur: blur(20px);
+  --welcome-card-shadow: 0 4px 16px rgba(0, 0, 0, 0.3);
+
+  /* 金色渐变按钮（深色模式更亮） */
+  --gold-gradient: linear-gradient(135deg, #E5C158 0%, #D4AF37 100%);
+  --gold-gradient-hover: linear-gradient(135deg, #F5D76E 0%, #E5C158 100%);
+
+  /* 光晕效果 */
+  --glow-gold: rgba(212, 175, 55, 0.3);
+
+  /* 彩色图标背景（深色模式） */
+  --icon-blue-bg: rgba(2, 132, 199, 0.15);
+  --icon-blue-color: #38bdf8;
+  --icon-pink-bg: rgba(219, 39, 119, 0.15);
+  --icon-pink-color: #f472b6;
+  --icon-orange-bg: rgba(234, 88, 12, 0.15);
+  --icon-orange-color: #fb923c;
+  --icon-purple-bg: rgba(147, 51, 234, 0.15);
+  --icon-purple-color: #a78bfa;
+
+  /* Celestial Arcane 深色模式 */
+  --color-background: #111417;
+  --color-surface: #111417;
+  --color-on-surface: #f5f5f5;
+  --color-surface-container-low: #1a1d21;
+}
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: var(--font-body);
+  background: var(--color-background);
+  color: var(--color-on-surface);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+  line-height: 1.5;
+}
+
+h1, h2, h3, h4, h5, h6 {
+  font-family: var(--font-headline);
+  letter-spacing: -0.025em;
+}
+
+#app {
+  width: 100%;
+  min-height: 100vh;
+}
+
+/* ===== Celestial Arcane 特殊效果 ===== */
+.parchment-grain {
+  background-image: url('/images/parchment.jpg');
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+[data-theme="dark"] .parchment-grain {
+  background-image: none;
+  background-color: #111417;
+}
+
+.glass-vessel {
+  background: rgba(252, 249, 243, 0.8);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+
+[data-theme="dark"] .glass-vessel {
+  background: rgba(17, 20, 23, 0.8);
+}
+
+.tarot-gradient {
+  background: linear-gradient(135deg, #775a19 0%, #c5a059 100%);
+}
+
+.magic-circle {
+  background: radial-gradient(circle, rgba(119, 90, 25, 0.1) 0%, transparent 70%);
+}
+
+/* ===== 通用工具类 ===== */
+.ambient-shadow {
+  box-shadow: 0 8px 32px rgba(26, 22, 18, 0.06);
+}
+
+.glass-panel {
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+}
+
+.editorial-gradient {
+  background: linear-gradient(135deg, #7c6a4c 0%, #a08c6a 100%);
+}
+
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* ===== 动画 ===== */
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  25% { transform: translateY(-12px) rotate(3deg); }
+  50% { transform: translateY(-6px) rotate(-2deg); }
+  75% { transform: translateY(-15px) rotate(1deg); }
+}
+.float-icon { animation: float 6s ease-in-out infinite; pointer-events: none; user-select: none; }
+.float-icon:nth-child(2) { animation-delay: -1s; animation-duration: 7s; }
+.float-icon:nth-child(3) { animation-delay: -2s; animation-duration: 5.5s; }
+.float-icon:nth-child(4) { animation-delay: -3s; animation-duration: 8s; }
+
+@keyframes typing-dot {
+  0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
+  40% { transform: scale(1); opacity: 1; }
+}
+.typing-dot { animation: typing-dot 1.4s ease-in-out infinite; }
+.typing-dot:nth-child(2) { animation-delay: 0.2s; }
+.typing-dot:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes message-in {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.message-animate { animation: message-in 0.35s ease-out; }
+
+@keyframes dropdown-in {
+  from { opacity: 0; transform: translateY(-8px) scale(0.95); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.dropdown-animate { animation: dropdown-in 0.2s ease-out; }
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(-20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.toast-animate { animation: toast-in 0.3s ease-out; }
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slide-up {
+  from { opacity: 0; transform: translateY(20px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ===== 底部导航栏 ===== */
+.bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  background: var(--glass-bg);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid var(--outline-variant);
+  padding: 8px 0 env(safe-area-inset-bottom, 8px);
+}
+.bottom-nav-inner {
+  max-width: 480px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  padding: 0 16px;
+}
+.nav-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 16px;
+  border-radius: 12px;
+  border: none;
+  background: none;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: var(--outline);
+  font-family: var(--font-sans);
+}
+.nav-item:hover { color: var(--on-surface); }
+.nav-item.active { color: var(--primary); }
+.nav-item span { font-size: 11px; font-weight: 600; }
+
+/* ===== Toast ===== */
+.toast-container {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 100;
+  padding: 12px 24px;
+  border-radius: 16px;
+  font-size: 14px;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.08);
+}
+.toast-success {
+  background: var(--toast-success-bg);
+  color: var(--toast-success-text);
+  border: 1px solid var(--toast-success-border);
+}
+.toast-error {
+  background: var(--toast-error-bg);
+  color: var(--toast-error-text);
+  border: 1px solid var(--toast-error-border);
+}
+
+/* ===== 占卜星空动画 ===== */
+@keyframes twinkle {
+  0%, 100% { opacity: 0.3; }
+  50% { opacity: 1; }
+}
+
+@keyframes star-float {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-8px) scale(1.1); }
+}
+
+@keyframes orbit {
+  from { transform: rotate(0deg) translateX(120px) rotate(0deg); }
+  to { transform: rotate(360deg) translateX(120px) rotate(-360deg); }
+}
+
+@keyframes glow-pulse {
+  0%, 100% { box-shadow: 0 0 20px rgba(124, 58, 237, 0.2); }
+  50% { box-shadow: 0 0 40px rgba(124, 58, 237, 0.4); }
+}
+
+@keyframes card-reveal {
+  0% { transform: rotateY(180deg) scale(0.8); opacity: 0; }
+  60% { transform: rotateY(0deg) scale(1.05); opacity: 1; }
+  100% { transform: rotateY(0deg) scale(1); opacity: 1; }
+}
+
+@keyframes mystic-shimmer {
+  0% { background-position: -200% center; }
+  100% { background-position: 200% center; }
+}
