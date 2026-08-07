@@ -16,6 +16,8 @@ class Settings(BaseSettings):
     port: int = 8000
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:5174"]
 
+    data_dir: str = "app/data"
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -69,9 +69,12 @@ async def chat(req: ChatRequest) -> ChatResponse:
 
 
 async def test_connection(base_url: str, api_key: str, model_name: str) -> dict:
-    url = base_url.rstrip("/") + "/chat/completions"
+    settings = get_settings()
+    if not settings.llm_api_key:
+        return {"success": False, "message": "未配置 LLM_API_KEY，请在 backend/.env 中配置"}
+    url = settings.llm_base_url.rstrip("/") + "/chat/completions"
     payload = {
-        "model": model_name,
+        "model": model_name or settings.llm_model,
         "messages": [{"role": "user", "content": "你好"}],
         "max_tokens": 50,
         "temperature": 0.5,
@@ -83,7 +86,7 @@ async def test_connection(base_url: str, api_key: str, model_name: str) -> dict:
                 json=payload,
                 headers={
                     "Content-Type": "application/json",
-                    "Authorization": f"Bearer {api_key}",
+                    "Authorization": f"Bearer {settings.llm_api_key}",
                 },
             )
     except httpx.HTTPError as e:

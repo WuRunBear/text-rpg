@@ -7,6 +7,30 @@ export interface Message {
   timestamp: Date;
 }
 
+export interface SessionMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+export interface Session {
+  id: string;
+  role_id: string;
+  role_name: string;
+  system_prompt: string;
+  messages: SessionMessage[];
+  game_state: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SessionSummary {
+  id: string;
+  role_id: string;
+  role_name: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface ChatTheme {
   headerGradient: string;
   primaryColor: string;

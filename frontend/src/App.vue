@@ -51,10 +51,6 @@ function showtoast(message: string, type: 'success' | 'error') {
 }
 
 function handleSelectRole(role: RoleConfig) {
-  if (!llmConfig.value) {
-    showtoast('请先配置AI模型', 'error');
-    return;
-  }
   if (role.id === 'custom') {
     screen.value = 'custom-setup';
     return;
@@ -96,10 +92,6 @@ function handleBack() {
 }
 
 function handleDivination() {
-  if (!llmConfig.value) {
-    showtoast('请先配置AI模型', 'error');
-    return;
-  }
   activeRole.value = ROLES.divination;
   screen.value = 'divination';
 }
@@ -120,7 +112,6 @@ function handleDivination() {
         v-else-if="screen === 'chat' && activeRole"
         key="chat"
         :role="activeRole"
-        :llm-config="llmConfig!"
         @back="handleBack"
         @toast="(msg, type) => showtoast(msg, type)"
       />
@@ -128,7 +119,6 @@ function handleDivination() {
         v-else-if="screen === 'divination' && activeRole"
         key="divination"
         :role="activeRole"
-        :llm-config="llmConfig!"
         @back="handleBack"
         @toast="(msg, type) => showtoast(msg, type)"
       />

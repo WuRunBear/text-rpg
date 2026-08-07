@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { ref, nextTick, watch, onMounted } from 'vue';
 import { ArrowLeft, Send, Sparkles, Star, Moon, Sun, Eye } from 'lucide-vue-next';
-import type { RoleConfig, Message } from '../types';
-import type { LLMConfig } from '../services/llmService';
+import type { RoleConfig, Message, SessionMessage } from '../types';
 import { chat } from '../services/llmService';
+import { createSession, getSession, updateSession } from '../services/sessionService';
 import { getGreeting } from '../types';
 
 const props = defineProps<{
   role: RoleConfig;
-  llmConfig: LLMConfig;
 }>();
 
 const emit = defineEmits<{
@@ -16,19 +15,66 @@ const emit = defineEmits<{
   toast: [msg: string, type: 'success' | 'error'];
 }>();
 
+const SESSION_KEY = (roleId: string) => `ai-roleplay-session-${roleId}`;
+
 const messages = ref<Message[]>([]);
 const inputValue = ref('');
 const isTyping = ref(false);
+const sessionId = ref('');
 const scrollEl = ref<HTMLDivElement | null>(null);
 
-onMounted(() => {
-  const greeting = getGreeting(props.role);
-  messages.value = [{
-    id: '1',
-    role: 'assistant',
-    content: greeting,
+function toSessionMessage(m: Message): SessionMessage {
+  return { role: m.role, content: m.content };
+}
+
+function toLocalMessage(m: SessionMessage, index: number): Message {
+  return {
+    id: `restored-${index}`,
+    role: m.role,
+    content: m.content,
     timestamp: new Date(),
-  }];
+  };
+}
+
+function persistSessionId(id: string) {
+  sessionId.value = id;
+  localStorage.setItem(SESSION_KEY(props.role.id), id);
+}
+
+async function createNewSession(): Promise<void> {
+  const greeting = getGreeting(props.role);
+  const greetingMsg: SessionMessage = { role: 'assistant', content: greeting };
+  const session = await createSession(props.role.id, props.role.name, props.role.systemInstruction, [greetingMsg]);
+  persistSessionId(session.id);
+  messages.value = [toLocalMessage(greetingMsg, 0)];
+}
+
+async function saveMessages() {
+  if (!sessionId.value) return;
+  try {
+    await updateSession(sessionId.value, { messages: messages.value.map(toSessionMessage) });
+  } catch (err: any) {
+    emit('toast', `会话保存失败：${err.message || '未知错误'}`, 'error');
+  }
+}
+
+onMounted(async () => {
+  const savedId = localStorage.getItem(SESSION_KEY(props.role.id));
+  if (savedId) {
+    try {
+      const session = await getSession(savedId);
+      persistSessionId(session.id);
+      messages.value = session.messages.map(toLocalMessage);
+      return;
+    } catch {
+      // 会话已不存在，重新创建
+    }
+  }
+  try {
+    await createNewSession();
+  } catch (err: any) {
+    emit('toast', `会话创建失败：${err.message || '未知错误'}`, 'error');
+  }
 });
 
 watch(messages, () => {
@@ -54,13 +100,14 @@ async function handleSend() {
 
   try {
     const history = messages.value.slice(0, -1);
-    const response = await chat(props.llmConfig, props.role.systemInstruction, history, userInput);
+    const response = await chat(props.role.systemInstruction, history, userInput);
     messages.value.push({
       id: (Date.now() + 1).toString(),
       role: 'assistant',
       content: response,
       timestamp: new Date(),
     });
+    await saveMessages();
   } catch (err: any) {
     emit('toast', err.message || '占卜请求失败', 'error');
   } finally {

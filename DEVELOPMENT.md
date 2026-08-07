@@ -54,6 +54,26 @@
 
 **已验证**：uvicorn 启动正常，health/state 接口 OK，chat 未配 key 时正确报错
 
+### 4. 前后端对接（2026-08-07，M1~M3 已实施）
+
+按 `docs/前后端对接方案.md` 实施：
+
+- **M1 后端会话接口 + 持久化**（已完成，curl 验证通过）：
+  - `app/models/session.py` — Session / SessionCreate / SessionUpdate / SessionSummary 模型
+  - `app/services/store.py` — JSON 文件存储层（create/get/list/delete/update，原子写 tmp+rename，进程内缓存写穿透），数据在 `app/data/sessions/{id}.json`（`config.py` 新增 `data_dir` 可覆盖）
+  - `app/api/routes/sessions.py` — `POST/GET/PUT/DELETE /api/sessions`、`GET /api/sessions/{id}`，404 会话不存在
+  - `app/api/routes/state.py` — 内存 dict 改走 store 落盘，会话不存在返回 404
+  - `app/services/llm.py` — `test_connection` 忽略前端 base_url/api_key，改用 `.env` 配置（model_name 允许覆盖）
+  - `backend/tests/test_store.py` — 6 个单测（`pytest` 已加入 requirements）
+- **M2 前端切中转**（已完成，`npm run build` 通过）：
+  - `src/services/llmService.ts` — `chat()`/`testConnection()` 改调 `/api/chat`、`/api/test-connection`；localStorage 只存 modelName，旧 apiKey/baseUrl 数据静默忽略
+  - `src/components/LLMConfigScreen.vue` — 删 apiKey/baseUrl 输入与快捷配置，简化为模型名输入 + 常用模型 chips + 连接测试
+- **M3 会话保存/恢复**（已完成）：
+  - `src/services/sessionService.ts` — 会话 CRUD 封装
+  - `ChatScreen.vue` / `DivinationChatScreen.vue` — 首次进入 `POST /api/sessions` 建会话（含问候语），每轮消息后 `PUT` 保存，加载时按 localStorage 存的 session id `GET` 恢复（404 则重建）
+  - `src/types.ts` — 新增 `Session` / `SessionMessage` / `SessionSummary` 类型
+- **M4 剩余**：会话列表入口（App.vue/LandingScreen，二期可选，未做）
+
 ### 3. 环境配置（重要）
 
 - **GitHub 直连不通**，需走代理：`https://ghfast.top/https://github.com/...`
@@ -74,10 +94,10 @@
 ## 五、下一步计划（待办）
 
 1. **配置 `.env`**：复制 `backend/.env.example` 为 `.env`，填入 LLM_API_KEY
-2. **前后端联调**：验证前端 chat → vite 代理 → FastAPI → LLM API 链路
+2. **前后端联调**：验证前端 chat → vite 代理 → FastAPI → LLM API 链路（配置页"测试连接"可直接验证）
 3. **角色管理**：把角色定义（systemPrompt 等）迁移到后端管理（参考 talemate 的角色系统）
-4. **世界状态/游戏机制**：实现类似 talemate 的 GameState、条件系统、目标追踪
-5. **会话持久化**：目前状态存内存，后续接 SQLite/文件存储
+4. **世界状态/游戏机制**：实现类似 talemate 的 GameState、条件系统、目标追踪（state 接口已落盘，可在此基础上做）
+5. **会话列表入口**（二期可选）：App.vue/LandingScreen 提供"继续对话"，列出 `/api/sessions`
 6. **远程仓库**：用户建好仓库后推送 dev 分支
 
 ## 六、常用命令
@@ -91,8 +111,42 @@ npm run build        # 构建
 # 后端
 cd /home/wrb/data/code/ai/text-rpg/backend
 .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
+.venv/bin/python -m pytest tests/ -q   # 单测
 
 # 镜像源
 # 克隆 GitHub 仓库加前缀：https://ghfast.top/https://github.com/...
 # pip 安装加参数：-i https://pypi.tuna.tsinghua.edu.cn/simple
+```
+
+## 七、前后端接口验证清单（curl）
+
+```bash
+# 后端（backend/ 目录）启动后：
+curl -X POST localhost:8000/api/sessions -H 'Content-Type: application/json' \
+  -d '{"role_id":"zhangxuefeng","role_name":"张雪峰","system_prompt":"你是张雪峰","messages":[{"role":"assistant","content":"你好"}]}'
+#  → 201，返回含 id
+
+curl localhost:8000/api/sessions
+#  → 会话摘要列表（按 updated_at 倒序，不含 messages）
+
+curl localhost:8000/api/sessions/<id>
+#  → 完整会话（含 messages、game_state）
+
+curl -X PUT localhost:8000/api/sessions/<id> -H 'Content-Type: application/json' \
+  -d '{"messages":[{"role":"assistant","content":"你好"},{"role":"user","content":"帮我分析计算机专业"}]}'
+#  → 更新后的完整会话（每轮对话后前端调用此接口）
+
+curl -X PUT localhost:8000/api/sessions/<id>/state -H 'Content-Type: application/json' \
+  -d '{"variables":{},"goals":[],"current_location":"","inventory":[]}'
+#  → 更新游戏状态并落盘
+
+curl -o /dev/null -w '%{http_code}' localhost:8000/api/sessions/<不存在id>   # → 404
+curl -o /dev/null -w '%{http_code}' -X DELETE localhost:8000/api/sessions/<id>  # → 204，再删一次 404
+
+curl -X POST localhost:8000/api/chat -H 'Content-Type: application/json' \
+  -d '{"system_prompt":"你是张雪峰","history":[],"user_input":"你好"}'
+#  → 未配 key 时 502 {"detail":"未配置 LLM_API_KEY..."}；配好后返回 {"content":"..."}
+
+# 持久化验证：杀掉 uvicorn 重启后，GET /api/sessions 数据仍在
+# 前端链路：npm run dev 后访问 http://localhost:5173，/api 由 vite 代理到 8000
 ```
