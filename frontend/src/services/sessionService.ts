@@ -21,15 +21,10 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
-export function createSession(
-  roleId: string,
-  roleName: string,
-  systemPrompt: string,
-  messages: SessionMessage[]
-): Promise<Session> {
+export function createSession(characterId: string): Promise<Session> {
   return request<Session>('/api/sessions', {
     method: 'POST',
-    body: JSON.stringify({ role_id: roleId, role_name: roleName, system_prompt: systemPrompt, messages }),
+    body: JSON.stringify({ character_id: characterId }),
   });
 }
 

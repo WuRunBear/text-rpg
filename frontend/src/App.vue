@@ -9,6 +9,7 @@ import CustomSetupScreen from './components/CustomSetupScreen.vue';
 import Toast from './components/Toast.vue';
 import { type RoleConfig, type RoleType, ROLES } from './types';
 import { loadLLMConfig, saveLLMConfig, type LLMConfig } from './services/llmService';
+import { createCharacter } from './services/characterService';
 
 type Screen = 'landing' | 'welcome' | 'chat' | 'config' | 'custom-setup' | 'divination';
 
@@ -63,18 +64,23 @@ function enterChat(role: RoleConfig) {
   screen.value = 'chat';
 }
 
-function handleCustomStart(name: string, desc: string, fileContent: string) {
-  const role = ROLES.custom;
-  let instruction = role.systemInstruction + `\n\n你现在扮演的角色是：${name}。`;
-  if (desc) instruction += `\n角色描述：${desc}`;
-  if (fileContent) instruction += `\n\n以下是角色的背景资料，请以此为基础进行角色扮演：\n${fileContent}`;
-  const customRole: RoleConfig = {
-    ...role,
-    name,
-    title: desc ? desc.slice(0, 30) : '自定义角色',
-    systemInstruction: instruction,
-  };
-  enterChat(customRole);
+async function handleCustomStart(name: string, desc: string, fileContent: string) {
+  let personality = `你现在扮演的角色是：${name}。`;
+  if (desc) personality += `\n角色描述：${desc}`;
+  if (fileContent) personality += `\n\n以下是角色的背景资料，请以此为基础进行角色扮演：\n${fileContent}`;
+  try {
+    const card = await createCharacter({ name, description: desc, personality });
+    const customRole: RoleConfig = {
+      ...ROLES.custom,
+      id: card.id as RoleConfig['id'],
+      name: card.name,
+      title: desc ? desc.slice(0, 30) : '自定义角色',
+      avatarImg: card.avatar_img || '',
+    };
+    enterChat(customRole);
+  } catch (err: any) {
+    showtoast(`角色创建失败：${err.message || '未知错误'}`, 'error');
+  }
 }
 
 function handleSaveConfig(config: LLMConfig) {

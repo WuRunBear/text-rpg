@@ -4,7 +4,6 @@ import { ArrowLeft, Send, Sparkles, Star, Moon, Sun, Eye } from 'lucide-vue-next
 import type { RoleConfig, Message, SessionMessage } from '../types';
 import { chat } from '../services/llmService';
 import { createSession, getSession, updateSession } from '../services/sessionService';
-import { getGreeting } from '../types';
 
 const props = defineProps<{
   role: RoleConfig;
@@ -42,11 +41,9 @@ function persistSessionId(id: string) {
 }
 
 async function createNewSession(): Promise<void> {
-  const greeting = getGreeting(props.role);
-  const greetingMsg: SessionMessage = { role: 'assistant', content: greeting };
-  const session = await createSession(props.role.id, props.role.name, props.role.systemInstruction, [greetingMsg]);
+  const session = await createSession(props.role.id);
   persistSessionId(session.id);
-  messages.value = [toLocalMessage(greetingMsg, 0)];
+  messages.value = session.messages.map(toLocalMessage);
 }
 
 async function saveMessages() {
@@ -99,8 +96,7 @@ async function handleSend() {
   isTyping.value = true;
 
   try {
-    const history = messages.value.slice(0, -1);
-    const response = await chat(props.role.systemInstruction, history, userInput);
+    const response = await chat(sessionId.value, userInput);
     messages.value.push({
       id: (Date.now() + 1).toString(),
       role: 'assistant',

@@ -7,7 +7,8 @@ class ChatMessage(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    system_prompt: str = Field(description="角色系统提示词")
+    session_id: str | None = Field(default=None, description="会话ID（新模式：后端组装上下文）")
+    system_prompt: str = Field(default="", description="角色系统提示词（旧模式）")
     history: list[ChatMessage] = Field(default_factory=list, description="对话历史")
     user_input: str = Field(description="用户输入")
     temperature: float | None = None

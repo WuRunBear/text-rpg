@@ -18,6 +18,11 @@ class Settings(BaseSettings):
 
     data_dir: str = "app/data"
 
+    max_context_tokens: int = 4096
+    summary_threshold_tokens: int = 3000
+    summary_chunk_messages: int = 10
+    scan_depth: int = 4
+
 
 @lru_cache
 def get_settings() -> Settings:

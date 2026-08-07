@@ -1,5 +1,3 @@
-import type { Message } from '../types';
-
 export interface LLMConfig {
   modelName: string;
 }
@@ -52,17 +50,12 @@ export async function testConnection(): Promise<{ success: boolean; message: str
   }
 }
 
-export async function chat(
-  systemPrompt: string,
-  history: Message[],
-  userInput: string
-): Promise<string> {
+export async function chat(sessionId: string, userInput: string): Promise<string> {
   const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      system_prompt: systemPrompt,
-      history: history.map((m) => ({ role: m.role, content: m.content })),
+      session_id: sessionId,
       user_input: userInput,
     }),
   });

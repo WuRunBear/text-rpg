@@ -26,21 +26,17 @@ def _build_payload(
     return payload
 
 
-async def chat(req: ChatRequest) -> ChatResponse:
+async def chat_messages(
+    messages: list[dict],
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> str:
     settings = get_settings()
     if not settings.llm_api_key:
         raise LLMError("未配置 LLM_API_KEY，请在 backend/.env 中配置")
 
-    messages: list[dict] = [{"role": "system", "content": req.system_prompt}]
-    messages.extend(
-        {"role": m.role, "content": m.content}
-        for m in (req.history or [])
-        if m.role in ("user", "assistant")
-    )
-    messages.append({"role": "user", "content": req.user_input})
-
     url = settings.llm_base_url.rstrip("/") + "/chat/completions"
-    payload = _build_payload(messages, req.temperature, req.max_tokens)
+    payload = _build_payload(messages, temperature, max_tokens)
 
     try:
         async with httpx.AsyncClient(timeout=120) as client:
@@ -65,6 +61,18 @@ async def chat(req: ChatRequest) -> ChatResponse:
     content = choices[0].get("message", {}).get("content", "")
     if not content:
         raise LLMError("模型未返回内容")
+    return content
+
+
+async def chat(req: ChatRequest) -> ChatResponse:
+    messages: list[dict] = [{"role": "system", "content": req.system_prompt}]
+    messages.extend(
+        {"role": m.role, "content": m.content}
+        for m in (req.history or [])
+        if m.role in ("user", "assistant")
+    )
+    messages.append({"role": "user", "content": req.user_input})
+    content = await chat_messages(messages, req.temperature, req.max_tokens)
     return ChatResponse(content=content)
 
 

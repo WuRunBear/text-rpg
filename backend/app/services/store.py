@@ -5,16 +5,48 @@ from datetime import datetime
 from pathlib import Path
 
 from app.config import get_settings
+from app.models.profile import Profile
 from app.models.session import Session, SessionSummary
 
 _cached: dict[str, Session] = {}
 
 
-def _sessions_dir() -> Path:
+def _data_dir() -> Path:
     settings = get_settings()
-    d = Path(settings.data_dir) / "sessions"
+    d = Path(settings.data_dir)
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def _sessions_dir() -> Path:
+    d = _data_dir() / "sessions"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
+def _profile_path() -> Path:
+    return _data_dir() / "profile.json"
+
+
+def get_profile() -> Profile:
+    path = _profile_path()
+    if path.exists():
+        try:
+            return Profile.model_validate_json(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, ValueError):
+            pass
+    return Profile()
+
+
+def update_profile(profile: Profile) -> Profile:
+    path = _profile_path()
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(
+        json.dumps(profile.model_dump(mode="json"), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    os.replace(tmp, path)
+    return profile
 
 
 def _path(session_id: str) -> Path:
@@ -53,6 +85,7 @@ def list_sessions() -> list[SessionSummary]:
                     id=data["id"],
                     role_id=data.get("role_id", ""),
                     role_name=data.get("role_name", ""),
+                    character_id=data.get("character_id", ""),
                     created_at=data.get("created_at"),
                     updated_at=data.get("updated_at"),
                 )
