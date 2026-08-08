@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from typing import Any
 
@@ -6,28 +7,65 @@ from app.models.character import CharacterCard
 from app.models.lorebook import LorebookEntry
 from app.services import llm
 
+logger = logging.getLogger(__name__)
+
 MAX_LORE_ENTRIES = 8
+MAX_CHARACTERS = 6
+LLM_RETRIES = 2
+LLM_TEMPERATURE = 0.2
+LLM_MAX_TOKENS = 4000
 
-EXTRACTION_PROMPT = """你是一个角色扮演设定解析器。请把用户提供的设定提示词解析为结构化 JSON，用于生成角色卡与世界书条目。
-
-提示词可能定义了一个或多个角色，以及整体的世界观设定。请把提示词中出现过的所有角色都拆出来，每个角色一张角色卡；角色之间的关系、组织、地点、物品、势力、特殊规则等拆为独立的世界书条目。
+WORLD_PROMPT = """你是一个角色扮演设定解析器。请先分析用户提供的设定提示词的整体世界观。
 
 只输出 JSON 对象，不要输出任何其他文字。JSON 结构如下：
 
 {
-  "characters": [
+  "lorebook": [
     {
-      "name": "角色名",
-      "description": "一句话角色描述",
-      "personality": "性格、说话风格、扮演规则（完整保留原文相关段落）",
-      "scenario": "世界场景/开局设定",
-      "first_mes": "开场白（原文没有就根据人设创作一句贴合语气的话，不要空）",
-      "mes_example": "示例对话（原文有则提取，没有则为空字符串）",
-      "system_prompt": "无法归入上述字段的全局指令（免责声明、meta 规则、诚实边界等）",
-      "post_history_instructions": "历史末尾追加指令（如\"不要跳出角色\"），没有则为空字符串",
-      "tags": ["2-5个简短标签"]
+      "name": "条目名称",
+      "keys": ["2-5个触发关键词，用原文出现过的专有名词"],
+      "content": "该条目的设定内容，第三人称描述，保留原文关键细节",
+      "constant": false,
+      "selective": false,
+      "position": "after_char"
     }
   ],
+  "character_names": ["提示词中出现过的所有角色名称"]
+}
+
+要求：
+- 世界设定、地点、物品、势力、组织、特殊规则等拆分为独立 lorebook 条目，每条聚焦一个主题，不超过 8 条；没有可拆分内容时输出空数组 []
+- character_names 必须列出提示词中出现的所有角色名称（至少 1 个），即使只是被提到
+- 内容必须基于原文，保留关键细节，不要编造原文没有的事实
+- position 只能是 "before_char" 或 "after_char"
+"""
+
+CHARACTER_PROMPT = """你是一个角色扮演设定解析器。请从设定提示词中提取指定角色的完整设定，生成一张角色卡。
+
+只输出 JSON 对象，不要输出任何其他文字。JSON 结构如下：
+
+{
+  "name": "角色名",
+  "description": "一句话角色描述",
+  "personality": "性格、说话风格、扮演规则（完整保留原文相关段落）",
+  "scenario": "世界场景/开局设定",
+  "first_mes": "开场白（原文没有就根据人设创作一句贴合语气的话，不要空）",
+  "mes_example": "示例对话（原文有则提取，没有则为空字符串）",
+  "system_prompt": "无法归入上述字段的全局指令（免责声明、meta 规则、诚实边界等）",
+  "post_history_instructions": "历史末尾追加指令（如\\"不要跳出角色\\"），没有则为空字符串",
+  "tags": ["2-5个简短标签"]
+}
+
+要求：
+- 只提取指定角色的设定，该角色的 personality 完整保留原文相关段落，不要包含或合并其他角色的内容
+- 内容必须基于原文，保留关键细节，不要编造原文没有的事实
+"""
+
+REFINE_PROMPT = """你是一个角色扮演设定解析器。用户提供了一份设定提示词，并已提取出部分世界书条目和角色卡。请从提示词中找出尚未覆盖的、与人物关系、关键事件、隐藏设定相关的内容，补充为新的世界书条目。
+
+只输出 JSON 对象，不要输出任何其他文字。JSON 结构如下：
+
+{
   "lorebook": [
     {
       "name": "条目名称",
@@ -41,9 +79,8 @@ EXTRACTION_PROMPT = """你是一个角色扮演设定解析器。请把用户提
 }
 
 要求：
-- characters 必须包含提示词中出现的所有角色（至少 1 个）；每个角色的 personality 完整保留该角色相关段落，不要合并到其他角色
-- 世界设定、角色背景故事、人际关系、地点、物品、势力、特殊规则等拆分为独立 lorebook 条目，每条聚焦一个主题
-- lorebook 不超过 8 条；没有可拆分内容时输出空数组 []
+- 只补充已有条目没有覆盖的新内容（人物关系、关键事件、隐藏设定等），不要重复已有条目
+- 不超过 8 条；没有新内容时输出空数组 []
 - 内容必须基于原文，保留关键细节，不要编造原文没有的事实
 - position 只能是 "before_char" 或 "after_char"
 """
@@ -81,55 +118,83 @@ def _parse_character(char_data: dict[str, Any], name_hint: str, raw_prompt: str)
     )
 
 
-def _parse_characters(data: dict[str, Any], name_hint: str, raw_prompt: str) -> list[CharacterCard]:
-    raw_chars = data.get("characters")
-    if isinstance(raw_chars, dict):
-        raw_chars = [raw_chars]
-    if not isinstance(raw_chars, list):
-        return []
-    characters = []
-    for item in raw_chars:
-        if not isinstance(item, dict):
-            continue
-        characters.append(_parse_character(item, name_hint, raw_prompt))
-    return characters
+def _parse_lorebook_item(item: dict[str, Any]) -> LorebookEntry | None:
+    if not isinstance(item, dict):
+        return None
+    keys = item.get("keys")
+    if not isinstance(keys, list):
+        keys = []
+    keys = [str(k).strip() for k in keys if str(k).strip()][:5]
+    name = str(item.get("name") or "").strip()[:50]
+    content = str(item.get("content") or "").strip()
+    if not name or not content:
+        return None
+    position = item.get("position")
+    if position not in ("before_char", "after_char"):
+        position = "after_char"
+    return LorebookEntry(
+        id="",
+        name=name,
+        keys=keys,
+        content=content,
+        enabled=True,
+        constant=bool(item.get("constant")),
+        selective=bool(item.get("selective")),
+        priority=0,
+        insertion_order=0,
+        position=position,
+        recursive=False,
+    )
 
 
-def _parse_lorebook(data: dict[str, Any]) -> list[LorebookEntry]:
+def _parse_lorebook(data: dict[str, Any], limit: int = MAX_LORE_ENTRIES) -> list[LorebookEntry]:
     raw_entries = data.get("lorebook")
     if not isinstance(raw_entries, list):
         return []
     entries = []
-    for item in raw_entries[:MAX_LORE_ENTRIES]:
-        if not isinstance(item, dict):
-            continue
-        keys = item.get("keys")
-        if not isinstance(keys, list):
-            keys = []
-        keys = [str(k).strip() for k in keys if str(k).strip()][:5]
-        name = str(item.get("name") or "").strip()[:50]
-        content = str(item.get("content") or "").strip()
-        if not name or not content:
-            continue
-        position = item.get("position")
-        if position not in ("before_char", "after_char"):
-            position = "after_char"
-        entries.append(
-            LorebookEntry(
-                id="",
-                name=name,
-                keys=keys,
-                content=content,
-                enabled=True,
-                constant=bool(item.get("constant")),
-                selective=bool(item.get("selective")),
-                priority=0,
-                insertion_order=0,
-                position=position,
-                recursive=False,
-            )
-        )
+    for item in raw_entries[:limit]:
+        entry = _parse_lorebook_item(item)
+        if entry is not None:
+            entries.append(entry)
     return entries
+
+
+def _parse_character_names(data: dict[str, Any]) -> list[str]:
+    raw = data.get("character_names")
+    if not isinstance(raw, list):
+        return []
+    names = []
+    for item in raw[:MAX_CHARACTERS]:
+        name = str(item or "").strip()[:50]
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
+def parse_world_response(text: str) -> tuple[list[LorebookEntry], list[str]]:
+    text = _strip_fences(text)
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("解析结果不是 JSON 对象")
+    return _parse_lorebook(data), _parse_character_names(data)
+
+
+def parse_character_response(
+    text: str, name_hint: str, raw_prompt: str
+) -> CharacterCard:
+    text = _strip_fences(text)
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("解析结果不是 JSON 对象")
+    return _parse_character(data, name_hint, raw_prompt)
+
+
+def parse_refine_response(text: str) -> list[LorebookEntry]:
+    text = _strip_fences(text)
+    data = json.loads(text)
+    if not isinstance(data, dict):
+        raise ValueError("解析结果不是 JSON 对象")
+    return _parse_lorebook(data)
 
 
 def parse_response(
@@ -139,9 +204,44 @@ def parse_response(
     data = json.loads(text)
     if not isinstance(data, dict):
         raise ValueError("解析结果不是 JSON 对象")
-    characters = _parse_characters(data, name_hint, raw_prompt)
-    lorebook = _parse_lorebook(data)
-    return characters, lorebook
+    raw_chars = data.get("characters")
+    if isinstance(raw_chars, dict):
+        raw_chars = [raw_chars]
+    if not isinstance(raw_chars, list):
+        return [], _parse_lorebook(data)
+    characters = [_parse_character(item, name_hint, raw_prompt) for item in raw_chars if isinstance(item, dict)]
+    return characters, _parse_lorebook(data)
+
+
+def merge_lorebook(
+    existing: list[LorebookEntry], additions: list[LorebookEntry]
+) -> list[LorebookEntry]:
+    merged = list(existing)
+    seen = {e.name for e in merged}
+    for entry in additions:
+        if entry.name in seen:
+            continue
+        seen.add(entry.name)
+        merged.append(entry)
+    return merged[:MAX_LORE_ENTRIES]
+
+
+async def _llm_call_json(messages: list[dict], parse) -> Any:
+    last_error: Exception | None = None
+    for _ in range(LLM_RETRIES):
+        try:
+            content = await llm.chat_messages(
+                messages,
+                temperature=LLM_TEMPERATURE,
+                max_tokens=LLM_MAX_TOKENS,
+                json_mode=True,
+            )
+            return parse(content)
+        except (json.JSONDecodeError, ValueError) as e:
+            last_error = e
+        except llm.LLMError:
+            raise
+    raise ValueError(f"AI 解析失败（重试 {LLM_RETRIES} 次）：{last_error}")
 
 
 async def extract(
@@ -150,22 +250,67 @@ async def extract(
     if not prompt.strip():
         raise ValueError("设定提示词不能为空")
     user_text = f"角色名称提示（可选，与原文冲突时以原文为准）：{name_hint}\n\n以下是设定提示词原文：\n\n{prompt}"
-    messages = [
-        {"role": "system", "content": EXTRACTION_PROMPT},
-        {"role": "user", "content": user_text},
-    ]
-    last_error: Exception | None = None
-    for attempt in range(2):
+
+    world_text = await _llm_call_json(
+        [{"role": "system", "content": WORLD_PROMPT}, {"role": "user", "content": user_text}],
+        parse_world_response,
+    )
+    lorebook, character_names = world_text
+
+    if not character_names:
+        lorebook, character_names = await _llm_call_json(
+            [
+                {"role": "system", "content": WORLD_PROMPT},
+                {"role": "user", "content": user_text + "\n\n注意：character_names 必须列出提示词中至少一个角色名称。"},
+            ],
+            parse_world_response,
+        )
+
+    if not character_names:
+        character_names = [name_hint or "自定义角色"]
+
+    world_summary = "\n".join(f"- {e.name}：{e.content}" for e in lorebook)
+    character_prompt_base = (
+        f"角色名称提示（可选）：{name_hint}\n\n"
+        f"已提取的世界观：\n{world_summary or '（无）'}\n\n"
+        f"以下是设定提示词原文：\n\n{prompt}\n\n"
+    )
+
+    characters: list[CharacterCard] = []
+    for name in character_names:
+        char_user = character_prompt_base + f"请提取角色「{name}」的完整设定。"
         try:
-            content = await llm.chat_messages(
-                messages,
-                temperature=0.2,
-                max_tokens=4000,
-                json_mode=True,
+            card = await _llm_call_json(
+                [
+                    {"role": "system", "content": CHARACTER_PROMPT},
+                    {"role": "user", "content": char_user},
+                ],
+                lambda t: parse_character_response(t, name, prompt),
             )
-            return parse_response(content, name_hint, prompt)
-        except (json.JSONDecodeError, ValueError) as e:
-            last_error = e
-        except llm.LLMError as e:
-            raise
-    raise ValueError(f"AI 解析失败（重试 2 次）：{last_error}")
+            characters.append(card)
+        except (ValueError, llm.LLMError) as e:
+            logger.warning("角色「%s」提取失败，已跳过：%s", name, e)
+            continue
+
+    if not characters:
+        raise ValueError("未能提取任何角色卡")
+
+    try:
+        cards_summary = "\n".join(
+            f"- {c.name}：{c.personality[:80]}" for c in characters
+        )
+        refine_user = (
+            f"已有世界书条目：\n{world_summary or '（无）'}\n\n"
+            f"已提取的角色卡：\n{cards_summary}\n\n"
+            f"以下是设定提示词原文：\n\n{prompt}\n\n"
+            f"请补充尚未覆盖的人物关系、关键事件、隐藏设定等世界书条目。"
+        )
+        additions = await _llm_call_json(
+            [{"role": "system", "content": REFINE_PROMPT}, {"role": "user", "content": refine_user}],
+            parse_refine_response,
+        )
+        lorebook = merge_lorebook(lorebook, additions)
+    except (ValueError, llm.LLMError) as e:
+        logger.warning("世界书补充提取失败，忽略：%s", e)
+
+    return characters, lorebook
