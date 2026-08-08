@@ -147,7 +147,6 @@ function handleBack() {
         @back="handleBack"
         @create="handleCreateCharacter"
         @edit="handleEditCharacter"
-        @import-prompt="screen = 'import-prompt'"
         @toast="(msg, type) => showtoast(msg, type)"
       />
       <ImportPromptScreen
