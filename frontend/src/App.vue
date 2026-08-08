@@ -3,19 +3,36 @@ import { ref, watch, onMounted, provide } from 'vue';
 import LandingScreen from './components/LandingScreen.vue';
 import WelcomeScreen from './components/WelcomeScreen.vue';
 import ChatScreen from './components/ChatScreen.vue';
-import DivinationChatScreen from './components/DivinationChatScreen.vue';
 import LLMConfigScreen from './components/LLMConfigScreen.vue';
-import CustomSetupScreen from './components/CustomSetupScreen.vue';
+import ManageMenu, { type ManageTarget } from './components/ManageMenu.vue';
+import CharacterManageScreen from './components/CharacterManageScreen.vue';
+import CharacterEditScreen from './components/CharacterEditScreen.vue';
+import LorebookManageScreen from './components/LorebookManageScreen.vue';
+import LorebookEditScreen from './components/LorebookEditScreen.vue';
+import ProfileScreen from './components/ProfileScreen.vue';
+import VariablesScreen from './components/VariablesScreen.vue';
 import Toast from './components/Toast.vue';
-import { type RoleConfig, type RoleType, ROLES } from './types';
+import type { CharacterCard } from './types';
 import { loadLLMConfig, saveLLMConfig, type LLMConfig } from './services/llmService';
-import { createCharacter } from './services/characterService';
 
-type Screen = 'landing' | 'welcome' | 'chat' | 'config' | 'custom-setup' | 'divination';
+type Screen =
+  | 'landing'
+  | 'welcome'
+  | 'chat'
+  | 'config'
+  | 'character-manage'
+  | 'character-edit'
+  | 'lorebook-manage'
+  | 'lorebook-edit'
+  | 'profile'
+  | 'variables';
 
 const screen = ref<Screen>('landing');
-const activeRole = ref<RoleConfig | null>(null);
+const activeCharacter = ref<CharacterCard | null>(null);
+const editingCharacterId = ref('');
+const editingLorebookId = ref('');
 const llmConfig = ref<LLMConfig | null>(null);
+const manageOpen = ref(false);
 const toastMsg = ref('');
 const toastType = ref<'success' | 'error'>('success');
 const showToast = ref(false);
@@ -51,36 +68,28 @@ function showtoast(message: string, type: 'success' | 'error') {
   setTimeout(() => { showToast.value = false; }, 3000);
 }
 
-function handleSelectRole(role: RoleConfig) {
-  if (role.id === 'custom') {
-    screen.value = 'custom-setup';
-    return;
-  }
-  enterChat(role);
-}
-
-function enterChat(role: RoleConfig) {
-  activeRole.value = role;
+function enterChat(character: CharacterCard) {
+  activeCharacter.value = character;
   screen.value = 'chat';
 }
 
-async function handleCustomStart(name: string, desc: string, fileContent: string) {
-  let personality = `你现在扮演的角色是：${name}。`;
-  if (desc) personality += `\n角色描述：${desc}`;
-  if (fileContent) personality += `\n\n以下是角色的背景资料，请以此为基础进行角色扮演：\n${fileContent}`;
-  try {
-    const card = await createCharacter({ name, description: desc, personality });
-    const customRole: RoleConfig = {
-      ...ROLES.custom,
-      id: card.id as RoleConfig['id'],
-      name: card.name,
-      title: desc ? desc.slice(0, 30) : '自定义角色',
-      avatarImg: card.avatar_img || '',
-    };
-    enterChat(customRole);
-  } catch (err: any) {
-    showtoast(`角色创建失败：${err.message || '未知错误'}`, 'error');
-  }
+function handleSelectCharacter(card: CharacterCard) {
+  enterChat(card);
+}
+
+function handleCreateCharacter() {
+  editingCharacterId.value = '';
+  screen.value = 'character-edit';
+}
+
+function handleEditCharacter(id: string) {
+  editingCharacterId.value = id;
+  screen.value = 'character-edit';
+}
+
+function handleManageNavigate(target: ManageTarget) {
+  manageOpen.value = false;
+  screen.value = target;
 }
 
 function handleSaveConfig(config: LLMConfig) {
@@ -92,14 +101,13 @@ function handleSaveConfig(config: LLMConfig) {
 
 function handleBack() {
   if (screen.value === 'chat') screen.value = 'welcome';
+  else if (screen.value === 'character-manage') screen.value = 'welcome';
+  else if (screen.value === 'character-edit') screen.value = 'welcome';
+  else if (screen.value === 'lorebook-manage') screen.value = 'welcome';
+  else if (screen.value === 'lorebook-edit') screen.value = 'welcome';
+  else if (screen.value === 'profile') screen.value = 'welcome';
+  else if (screen.value === 'variables') screen.value = 'welcome';
   else if (screen.value === 'config') screen.value = 'welcome';
-  else if (screen.value === 'custom-setup') screen.value = 'welcome';
-  else if (screen.value === 'divination') screen.value = 'welcome';
-}
-
-function handleDivination() {
-  activeRole.value = ROLES.divination;
-  screen.value = 'divination';
 }
 </script>
 
@@ -111,20 +119,15 @@ function handleDivination() {
         v-else-if="screen === 'welcome'"
         key="welcome"
         @config="screen = 'config'"
-        @select-role="(roleId) => handleSelectRole(ROLES[roleId as RoleType])"
-        @divination="handleDivination"
-      />
-      <ChatScreen
-        v-else-if="screen === 'chat' && activeRole"
-        key="chat"
-        :role="activeRole"
-        @back="handleBack"
+        @manage="manageOpen = true"
+        @select-character="handleSelectCharacter"
+        @create-character="handleCreateCharacter"
         @toast="(msg, type) => showtoast(msg, type)"
       />
-      <DivinationChatScreen
-        v-else-if="screen === 'divination' && activeRole"
-        key="divination"
-        :role="activeRole"
+      <ChatScreen
+        v-else-if="screen === 'chat' && activeCharacter"
+        key="chat"
+        :character="activeCharacter"
         @back="handleBack"
         @toast="(msg, type) => showtoast(msg, type)"
       />
@@ -135,16 +138,58 @@ function handleDivination() {
         @back="handleBack"
         @save="handleSaveConfig"
       />
-      <CustomSetupScreen
-        v-else-if="screen === 'custom-setup'"
-        key="custom-setup"
+      <CharacterManageScreen
+        v-else-if="screen === 'character-manage'"
+        key="character-manage"
         @back="handleBack"
-        @start="handleCustomStart"
+        @create="handleCreateCharacter"
+        @edit="handleEditCharacter"
+        @toast="(msg, type) => showtoast(msg, type)"
+      />
+      <CharacterEditScreen
+        v-else-if="screen === 'character-edit'"
+        key="character-edit"
+        :character-id="editingCharacterId || undefined"
+        @back="handleBack"
+        @saved="() => { screen = 'character-manage' }"
+        @toast="(msg, type) => showtoast(msg, type)"
+      />
+      <LorebookManageScreen
+        v-else-if="screen === 'lorebook-manage'"
+        key="lorebook-manage"
+        @back="handleBack"
+        @create="screen = 'lorebook-edit'"
+        @edit="(id) => { editingLorebookId = id; screen = 'lorebook-edit' }"
+        @toast="(msg, type) => showtoast(msg, type)"
+      />
+      <LorebookEditScreen
+        v-else-if="screen === 'lorebook-edit'"
+        key="lorebook-edit"
+        :entry-id="editingLorebookId || undefined"
+        @back="handleBack"
+        @saved="() => { screen = 'lorebook-manage' }"
+        @toast="(msg, type) => showtoast(msg, type)"
+      />
+      <ProfileScreen
+        v-else-if="screen === 'profile'"
+        key="profile"
+        @back="handleBack"
+        @toast="(msg, type) => showtoast(msg, type)"
+      />
+      <VariablesScreen
+        v-else-if="screen === 'variables'"
+        key="variables"
+        @back="handleBack"
+        @toast="(msg, type) => showtoast(msg, type)"
       />
     </Transition>
 
     <Transition name="toast-anim">
       <Toast v-if="showToast" :message="toastMsg" :type="toastType" />
+    </Transition>
+
+    <Transition name="fade">
+      <ManageMenu v-if="manageOpen" @close="manageOpen = false" @navigate="handleManageNavigate" />
     </Transition>
   </div>
 </template>

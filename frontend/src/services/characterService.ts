@@ -21,13 +21,28 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
-export function createCharacter(card: {
-  name: string;
-  description?: string;
-  personality?: string;
-}): Promise<CharacterCard> {
+export function listCharacters(): Promise<CharacterCard[]> {
+  return request<CharacterCard[]>('/api/characters');
+}
+
+export function getCharacter(id: string): Promise<CharacterCard> {
+  return request<CharacterCard>(`/api/characters/${id}`);
+}
+
+export function createCharacter(card: Partial<CharacterCard> & { name: string }): Promise<CharacterCard> {
   return request<CharacterCard>('/api/characters', {
     method: 'POST',
     body: JSON.stringify(card),
   });
+}
+
+export function updateCharacter(id: string, card: Partial<CharacterCard> & { name: string }): Promise<CharacterCard> {
+  return request<CharacterCard>(`/api/characters/${id}`, {
+    method: 'PUT',
+    body: JSON.stringify(card),
+  });
+}
+
+export function deleteCharacter(id: string): Promise<void> {
+  return request<void>(`/api/characters/${id}`, { method: 'DELETE' });
 }

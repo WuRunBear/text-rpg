@@ -2,7 +2,6 @@ from fastapi import APIRouter, HTTPException
 
 from app.models.character import CharacterCard, CharacterCardCreate
 from app.services import character_store
-from app.services.character_store import SEED_IDS
 
 router = APIRouter(prefix="/api", tags=["characters"])
 
@@ -30,14 +29,6 @@ async def create_character(req: CharacterCardCreate) -> CharacterCard:
         avatar_img=req.avatar_img,
         extensions=req.extensions,
     )
-    if not card.system_prompt:
-        template = character_store.get("custom")
-        if template:
-            card.system_prompt = template.system_prompt
-    if not card.first_mes:
-        template = character_store.get("custom")
-        if template:
-            card.first_mes = template.first_mes
     try:
         return character_store.create(card)
     except ValueError as e:
@@ -59,8 +50,6 @@ async def update_character(
     card = character_store.get(character_id)
     if card is None:
         raise HTTPException(status_code=404, detail="角色卡不存在")
-    if character_id in SEED_IDS:
-        raise HTTPException(status_code=400, detail="内置角色不可修改")
     data = req.model_dump(exclude_unset=True)
     for field, value in data.items():
         setattr(card, field, value)
@@ -73,7 +62,5 @@ async def update_character(
 
 @router.delete("/characters/{character_id}", status_code=204)
 async def delete_character(character_id: str) -> None:
-    if character_id in SEED_IDS:
-        raise HTTPException(status_code=400, detail="内置角色不可删除")
     if not character_store.delete(character_id):
         raise HTTPException(status_code=404, detail="角色卡不存在")

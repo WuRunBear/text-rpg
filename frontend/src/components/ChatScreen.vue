@@ -1,12 +1,13 @@
 <script setup lang="ts">
-import { ref, nextTick, watch, onMounted } from 'vue';
-import { ArrowLeft, Share, Send, PlusCircle, GraduationCap, Heart, Banknote, BookOpen, Sparkles, Coins, UserSearch, Bot, Loader2, User } from 'lucide-vue-next';
-import type { RoleConfig, Message, SessionMessage } from '../types';
+import { ref, computed, nextTick, watch, onMounted } from 'vue';
+import { ArrowLeft, Share, Send, PlusCircle, Loader2, User, X, Plus, Trash2, Save, SlidersHorizontal } from 'lucide-vue-next';
+import type { CharacterCard, Message, SessionMessage, ChatTheme } from '../types';
 import { chat } from '../services/llmService';
 import { createSession, getSession, updateSession } from '../services/sessionService';
+import { readCharacterTheme, readCharacterSuggestions } from '../theme';
 
 const props = defineProps<{
-  role: RoleConfig;
+  character: CharacterCard;
 }>();
 
 const emit = defineEmits<{
@@ -14,7 +15,10 @@ const emit = defineEmits<{
   toast: [msg: string, type: 'success' | 'error'];
 }>();
 
-const SESSION_KEY = (roleId: string) => `ai-roleplay-session-${roleId}`;
+const SESSION_KEY = (characterId: string) => `ai-roleplay-session-${characterId}`;
+
+const theme: ChatTheme = readCharacterTheme(props.character);
+const suggestions = readCharacterSuggestions(props.character);
 
 const messages = ref<Message[]>([]);
 const inputValue = ref('');
@@ -23,6 +27,16 @@ const sessionId = ref('');
 const scrollEl = ref<HTMLDivElement | null>(null);
 const exportEl = ref<HTMLDivElement | null>(null);
 const exporting = ref(false);
+
+const varOpen = ref(false);
+const varRows = ref<{ key: string; value: string }[]>([]);
+const varSaving = ref(false);
+
+const charName = computed(() => props.character.name);
+const charBadge = computed(() => props.character.tags[0] || '角色');
+const charAvatar = computed(() => props.character.avatar_img);
+
+const VAR_HINT = '{{var:key}}';
 
 function toSessionMessage(m: Message): SessionMessage {
   return { role: m.role, content: m.content };
@@ -39,13 +53,19 @@ function toLocalMessage(m: SessionMessage, index: number): Message {
 
 function persistSessionId(id: string) {
   sessionId.value = id;
-  localStorage.setItem(SESSION_KEY(props.role.id), id);
+  localStorage.setItem(SESSION_KEY(props.character.id), id);
+}
+
+function loadVariables(session: { variables: Record<string, string> }) {
+  const vars = session.variables ?? {};
+  varRows.value = Object.entries(vars).map(([k, v]) => ({ key: k, value: v }));
 }
 
 async function createNewSession(): Promise<void> {
-  const session = await createSession(props.role.id);
+  const session = await createSession(props.character.id);
   persistSessionId(session.id);
   messages.value = session.messages.map(toLocalMessage);
+  loadVariables(session);
 }
 
 async function saveMessages() {
@@ -58,12 +78,13 @@ async function saveMessages() {
 }
 
 onMounted(async () => {
-  const savedId = localStorage.getItem(SESSION_KEY(props.role.id));
+  const savedId = localStorage.getItem(SESSION_KEY(props.character.id));
   if (savedId) {
     try {
       const session = await getSession(savedId);
       persistSessionId(session.id);
       messages.value = session.messages.map(toLocalMessage);
+      loadVariables(session);
       return;
     } catch {
       // 会话已不存在，重新创建
@@ -126,7 +147,7 @@ async function handleExport() {
     if (!exportEl.value) return;
     const canvas = await html2canvas(exportEl.value, { scale: 2, useCORS: true, backgroundColor: '#faf9f7', logging: false });
     const link = document.createElement('a');
-    link.download = `灵境对谈-${props.role.name}-${new Date().toISOString().slice(0, 10)}.png`;
+    link.download = `灵境对谈-${charName.value}-${new Date().toISOString().slice(0, 10)}.png`;
     link.href = canvas.toDataURL('image/png');
     link.click();
     emit('toast', '导出成功！', 'success');
@@ -134,6 +155,42 @@ async function handleExport() {
     emit('toast', '导出失败：' + err.message, 'error');
   } finally {
     exporting.value = false;
+  }
+}
+
+function openVars() {
+  varOpen.value = true;
+}
+
+function closeVars() {
+  varOpen.value = false;
+}
+
+function addVarRow() {
+  varRows.value.push({ key: '', value: '' });
+}
+
+function removeVarRow(index: number) {
+  varRows.value.splice(index, 1);
+}
+
+async function saveVars() {
+  if (!sessionId.value || varSaving.value) return;
+  varSaving.value = true;
+  const variables: Record<string, string> = {};
+  for (const row of varRows.value) {
+    const key = row.key.trim();
+    if (!key) continue;
+    variables[key] = row.value;
+  }
+  try {
+    await updateSession(sessionId.value, { variables });
+    emit('toast', '会话变量已保存', 'success');
+    closeVars();
+  } catch (err: any) {
+    emit('toast', `变量保存失败：${err.message || '未知错误'}`, 'error');
+  } finally {
+    varSaving.value = false;
   }
 }
 </script>
@@ -148,34 +205,23 @@ async function handleExport() {
             <ArrowLeft :size="20" />
           </button>
           <div class="header-role-info">
-            <h1>{{ role.name }}<span v-if="role.id === 'elonmusk'" class="chinese-name-header"> (埃隆·马斯克)</span></h1>
-            <p>{{ role.badge }}</p>
+            <h1>{{ charName }}</h1>
+            <p>{{ charBadge }}</p>
           </div>
         </div>
-        <button class="export-btn" @click="handleExport" :disabled="exporting || messages.length === 0"
-          :style="{ background: role.theme.primaryColor }">
-          <Share v-if="!exporting" :size="16" />
-          <Loader2 v-else :size="16" class="spin" />
-          <span>导出</span>
-        </button>
+        <div class="header-right">
+          <button class="vars-btn" @click="openVars" aria-label="会话变量" title="会话变量">
+            <SlidersHorizontal :size="18" />
+          </button>
+          <button class="export-btn" @click="handleExport" :disabled="exporting || messages.length === 0"
+            :style="{ background: theme.primaryColor }">
+            <Share v-if="!exporting" :size="16" />
+            <Loader2 v-else :size="16" class="spin" />
+            <span>导出</span>
+          </button>
+        </div>
       </div>
     </header>
-
-    <!-- 浮动装饰 -->
-    <div class="chat-decor">
-      <div class="decor-icon float-icon" style="top: 160px; left: 40px; transform: rotate(12deg);">
-        <GraduationCap v-if="role.id === 'zhangxuefeng'" :size="120" :color="role.theme.iconColor" />
-        <Heart v-else-if="role.id === 'tongjincheng'" :size="120" :color="role.theme.iconColor" />
-        <Banknote v-else-if="role.id === 'elonmusk'" :size="120" :color="role.theme.iconColor" />
-        <UserSearch v-else :size="120" :color="role.theme.iconColor" />
-      </div>
-      <div class="decor-icon float-icon" style="bottom: 200px; right: 40px; transform: rotate(-12deg);">
-        <BookOpen v-if="role.id === 'zhangxuefeng'" :size="160" :color="role.theme.iconColor" />
-        <Sparkles v-else-if="role.id === 'tongjincheng'" :size="160" :color="role.theme.iconColor" />
-        <Coins v-else-if="role.id === 'elonmusk'" :size="160" :color="role.theme.iconColor" />
-        <Bot v-else :size="160" :color="role.theme.iconColor" />
-      </div>
-    </div>
 
     <!-- 消息区 -->
     <main class="chat-main">
@@ -183,13 +229,13 @@ async function handleExport() {
         <div class="chat-messages">
           <!-- 角色介绍 -->
           <div class="role-intro">
-            <div class="role-intro-avatar" :style="{ background: role.theme.iconBg, color: role.theme.iconColor }">
-              <img v-if="role.avatarImg" :src="role.avatarImg" :alt="role.name" class="avatar-img" />
+            <div class="role-intro-avatar" :style="{ background: theme.iconBg, color: theme.iconColor }">
+              <img v-if="charAvatar" :src="charAvatar" :alt="charName" class="avatar-img" />
               <User v-else :size="32" />
             </div>
-            <h2>{{ role.name }}<span v-if="role.id === 'elonmusk'" class="chinese-name-intro"> (埃隆·马斯克)</span></h2>
+            <h2>{{ charName }}</h2>
             <div class="role-badges">
-              <span class="badge" :style="{ background: role.theme.iconBg, color: role.theme.iconColor }">{{ role.badge }}</span>
+              <span class="badge" :style="{ background: theme.iconBg, color: theme.iconColor }">{{ charBadge }}</span>
             </div>
           </div>
 
@@ -200,14 +246,14 @@ async function handleExport() {
             class="message message-animate"
             :class="msg.role === 'user' ? 'msg-user' : 'msg-assistant'"
           >
-            <div v-if="msg.role === 'assistant'" class="msg-label" :style="{ color: role.theme.iconColor }">
-              {{ role.name }}<span v-if="role.id === 'elonmusk'" class="chinese-name-label"> (埃隆·马斯克)</span>
+            <div v-if="msg.role === 'assistant'" class="msg-label" :style="{ color: theme.iconColor }">
+              {{ charName }}
             </div>
             <div
               class="msg-bubble"
               :class="msg.role === 'user' ? 'bubble-user' : 'bubble-ai'"
               :style="msg.role === 'user'
-                ? { background: role.theme.bubbleUserBg, color: role.theme.bubbleUserText }
+                ? { background: theme.bubbleUserBg, color: theme.bubbleUserText }
                 : {}"
             >
               <p>{{ msg.content }}</p>
@@ -219,12 +265,12 @@ async function handleExport() {
 
           <!-- 打字中 -->
           <div v-if="isTyping" class="message msg-assistant">
-            <div class="msg-label" :style="{ color: role.theme.iconColor }">{{ role.name }}<span v-if="role.id === 'elonmusk'" class="chinese-name-label"> (埃隆·马斯克)</span>正在输入...</div>
+            <div class="msg-label" :style="{ color: theme.iconColor }">{{ charName }}正在输入...</div>
             <div class="msg-bubble bubble-ai">
               <div class="typing-dots">
-                <span class="typing-dot" :style="{ background: role.theme.iconColor + '66' }"></span>
-                <span class="typing-dot" :style="{ background: role.theme.iconColor + '66' }"></span>
-                <span class="typing-dot" :style="{ background: role.theme.iconColor + '66' }"></span>
+                <span class="typing-dot" :style="{ background: theme.iconColor + '66' }"></span>
+                <span class="typing-dot" :style="{ background: theme.iconColor + '66' }"></span>
+                <span class="typing-dot" :style="{ background: theme.iconColor + '66' }"></span>
               </div>
             </div>
           </div>
@@ -242,14 +288,14 @@ async function handleExport() {
           <textarea
             v-model="inputValue"
             @keydown.enter.prevent="handleSend"
-            :placeholder="`和${role.name}对话...`"
+            :placeholder="`和${charName}对话...`"
             rows="1"
             class="chat-textarea"
           ></textarea>
           <button
             class="send-btn"
             :disabled="!inputValue.trim() || isTyping"
-            :style="{ background: inputValue.trim() ? role.theme.primaryColor : '' }"
+            :style="{ background: inputValue.trim() ? theme.primaryColor : '' }"
             @click="handleSend"
             aria-label="发送消息"
             title="发送消息"
@@ -257,9 +303,9 @@ async function handleExport() {
             <Send :size="20" />
           </button>
         </div>
-        <div class="suggestions no-scrollbar">
+        <div v-if="suggestions.length" class="suggestions no-scrollbar">
           <button
-            v-for="s in role.suggestions"
+            v-for="s in suggestions"
             :key="s"
             class="suggestion-chip"
             @click="inputValue = s"
@@ -270,26 +316,60 @@ async function handleExport() {
       </div>
     </div>
 
+    <!-- 变量抽屉 -->
+    <Transition name="drawer">
+      <div v-if="varOpen" class="var-overlay" @click.self="closeVars">
+        <div class="var-drawer glass-panel">
+          <div class="var-drawer-header">
+            <span class="var-drawer-title">会话变量</span>
+            <button class="icon-btn" @click="closeVars" aria-label="关闭" title="关闭">
+              <X :size="20" />
+            </button>
+          </div>
+          <p class="var-drawer-hint">以 {{ VAR_HINT }} 渲染进上下文，无值渲染为空串。</p>
+          <div class="var-rows">
+            <div v-for="(row, i) in varRows" :key="i" class="var-row">
+              <input v-model="row.key" type="text" placeholder="变量名" class="var-key-input" />
+              <input v-model="row.value" type="text" placeholder="变量值" class="var-value-input" />
+              <button class="del-btn" @click="removeVarRow(i)" aria-label="删除" title="删除">
+                <Trash2 :size="16" />
+              </button>
+            </div>
+          </div>
+          <button class="add-var-btn" @click="addVarRow">
+            <Plus :size="16" />
+            <span>添加变量</span>
+          </button>
+          <button class="var-save-btn" :disabled="varSaving" @click="saveVars">
+            <Loader2 v-if="varSaving" :size="16" class="spin" />
+            <Save v-else :size="16" />
+            <span>{{ varSaving ? '保存中...' : '保存变量' }}</span>
+          </button>
+        </div>
+      </div>
+    </Transition>
+
     <!-- 隐藏导出容器 -->
     <div ref="exportEl" class="export-container">
       <div class="export-content">
         <div class="export-header">
-          <div class="export-avatar" :style="{ background: role.theme.iconBg }">
-            <User :size="28" :color="role.theme.iconColor" />
+          <div class="export-avatar" :style="{ background: theme.iconBg }">
+            <img v-if="charAvatar" :src="charAvatar" :alt="charName" class="avatar-img" />
+            <User v-else :size="28" :color="theme.iconColor" />
           </div>
           <div>
-            <h2>灵境对谈 · {{ role.name }}</h2>
-            <p>{{ role.title }} · 导出时间：{{ new Date().toLocaleString() }}</p>
+            <h2>灵境对谈 · {{ charName }}</h2>
+            <p>{{ charBadge }} · 导出时间：{{ new Date().toLocaleString() }}</p>
           </div>
         </div>
         <div v-for="msg in messages" :key="msg.id" class="export-msg" :style="{ alignItems: msg.role === 'user' ? 'flex-end' : 'flex-start' }">
-          <span v-if="msg.role === 'assistant'" class="export-label" :style="{ color: role.theme.iconColor }">{{ role.name }}</span>
+          <span v-if="msg.role === 'assistant'" class="export-label" :style="{ color: theme.iconColor }">{{ charName }}</span>
           <div
             class="export-bubble"
             :style="{
-              background: msg.role === 'user' ? role.theme.bubbleUserBg : role.theme.bubbleAiBg,
+              background: msg.role === 'user' ? theme.bubbleUserBg : theme.bubbleAiBg,
               color: msg.role === 'user' ? '#fff' : '#1a1612',
-              border: msg.role === 'assistant' ? `1px solid ${role.theme.bubbleAiBorder}` : 'none',
+              border: msg.role === 'assistant' ? `1px solid ${theme.bubbleAiBorder}` : 'none',
               borderRadius: msg.role === 'user' ? '32px 32px 4px 32px' : '32px 32px 32px 4px',
             }"
           >{{ msg.content }}</div>
@@ -334,6 +414,11 @@ async function handleExport() {
   align-items: center;
   gap: 12px;
 }
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
 .icon-btn {
   background: none;
   border: none;
@@ -355,30 +440,25 @@ async function handleExport() {
   font-weight: 700;
   color: var(--on-surface);
 }
-
-.chinese-name-header {
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--on-surface-variant);
-  margin-left: 4px;
-}
-
-.chinese-name-intro {
-  font-size: 16px;
-  font-weight: 400;
-  color: var(--on-surface-variant);
-  margin-left: 4px;
-}
-
-.chinese-name-label {
-  font-size: 10px;
-  font-weight: 400;
-  opacity: 0.7;
-}
 .header-role-info p {
   font-size: 11px;
   color: var(--on-surface-variant);
 }
+
+.vars-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container-lowest);
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+}
+.vars-btn:hover { color: var(--primary); border-color: var(--primary); }
 
 .export-btn {
   display: flex;
@@ -404,16 +484,6 @@ async function handleExport() {
 .export-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
-
-/* 装饰 */
-.chat-decor {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  opacity: 0.05;
-}
-.decor-icon { position: absolute; }
 
 /* 消息区 */
 .chat-main {
@@ -647,6 +717,134 @@ async function handleExport() {
   color: var(--on-surface);
 }
 
+/* 变量抽屉 */
+.var-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  background: rgba(0, 0, 0, 0.3);
+  display: flex;
+  justify-content: flex-end;
+}
+.var-drawer {
+  width: 100%;
+  max-width: 420px;
+  height: 100%;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  background: var(--surface-container-lowest);
+  border-left: 1px solid var(--outline-variant);
+  box-shadow: -8px 0 32px rgba(0, 0, 0, 0.1);
+}
+.var-drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.var-drawer-title {
+  font-family: var(--font-headline);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--on-surface);
+}
+.var-drawer-hint {
+  font-size: 12px;
+  color: var(--on-surface-variant);
+  line-height: 1.6;
+}
+.var-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1;
+  overflow-y: auto;
+}
+.var-row { display: flex; gap: 8px; }
+.var-key-input,
+.var-value-input {
+  flex: 1;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container-lowest);
+  font-size: 14px;
+  color: var(--on-surface);
+  font-family: var(--font-sans);
+  outline: none;
+  transition: border-color 0.2s;
+}
+.var-key-input { flex: 0 0 38%; }
+.var-key-input:focus,
+.var-value-input:focus { border-color: var(--primary); }
+.del-btn {
+  width: 38px;
+  border-radius: 10px;
+  border: 1px solid var(--outline-variant);
+  background: var(--surface-container-low);
+  color: var(--on-surface-variant);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+.del-btn:hover { color: #dc2626; border-color: #dc2626; }
+.add-var-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px dashed var(--outline-variant);
+  background: none;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.add-var-btn:hover { border-color: var(--primary); }
+.var-save-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: none;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+.var-save-btn:hover { box-shadow: 0 4px 16px var(--shadow-lg); }
+.var-save-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.drawer-enter-active,
+.drawer-leave-active {
+  transition: opacity 0.25s ease;
+}
+.drawer-enter-active .var-drawer,
+.drawer-leave-active .var-drawer {
+  transition: transform 0.25s ease;
+}
+.drawer-enter-from,
+.drawer-leave-to {
+  opacity: 0;
+}
+.drawer-enter-from .var-drawer,
+.drawer-leave-to .var-drawer {
+  transform: translateX(100%);
+}
+
 /* 导出容器 */
 .export-container {
   position: fixed;
@@ -672,6 +870,7 @@ async function handleExport() {
   display: flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
 }
 .export-header h2 { font-size: 24px; font-weight: 800; margin: 0; color: #1a1612; }
 .export-header p { font-size: 14px; color: #5c5549; margin: 4px 0 0; }

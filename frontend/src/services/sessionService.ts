@@ -42,7 +42,7 @@ export function deleteSession(id: string): Promise<void> {
 
 export function updateSession(
   id: string,
-  updates: { role_name?: string; system_prompt?: string; messages?: SessionMessage[] }
+  updates: { role_name?: string; system_prompt?: string; messages?: SessionMessage[]; variables?: Record<string, string> }
 ): Promise<Session> {
   return request<Session>(`/api/sessions/${id}`, {
     method: 'PUT',

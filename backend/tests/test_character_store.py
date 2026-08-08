@@ -26,18 +26,6 @@ def _make_card(name="诸葛亮"):
     )
 
 
-def test_seed_cards_loadable(tmp_settings):
-    cards = character_store.list_cards()
-    ids = [c.id for c in cards]
-    assert "zhangxuefeng" in ids
-    assert "divination" in ids
-    card = character_store.get("zhangxuefeng")
-    assert card is not None
-    assert card.first_mes
-    assert card.creator_notes
-    assert character_store.is_builtin("zhangxuefeng")
-
-
 def test_create_get_update_delete_user_card(tmp_settings):
     card = character_store.create(_make_card())
     assert card.id.startswith("custom-")
@@ -54,14 +42,26 @@ def test_create_get_update_delete_user_card(tmp_settings):
     assert character_store.delete(card.id) is False
 
 
-def test_builtin_card_protected(tmp_settings):
-    with pytest.raises(ValueError):
-        character_store.create(CharacterCard(id="zhangxuefeng", name="张雪峰"))
-    with pytest.raises(ValueError):
-        character_store.delete("zhangxuefeng")
-
-
 def test_user_card_visible_in_list(tmp_settings):
     character_store.create(_make_card())
     ids = [c.id for c in character_store.list_cards()]
     assert any(i.startswith("custom-") for i in ids)
+
+
+def test_empty_list_when_no_cards(tmp_settings):
+    assert character_store.list_cards() == []
+
+
+def test_duplicate_create_rejected(tmp_settings):
+    card = _make_card()
+    card.id = "custom-dup"
+    character_store.create(card)
+    with pytest.raises(ValueError):
+        character_store.create(card)
+
+
+def test_update_missing_card_rejected(tmp_settings):
+    card = _make_card()
+    card.id = "custom-missing"
+    with pytest.raises(ValueError):
+        character_store.update(card)
