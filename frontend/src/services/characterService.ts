@@ -1,4 +1,4 @@
-import type { CharacterCard } from '../types';
+import type { CharacterCard, LorebookEntry } from '../types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -45,4 +45,16 @@ export function updateCharacter(id: string, card: Partial<CharacterCard> & { nam
 
 export function deleteCharacter(id: string): Promise<void> {
   return request<void>(`/api/characters/${id}`, { method: 'DELETE' });
+}
+
+export interface ImportPromptResult {
+  character: CharacterCard;
+  lorebook: LorebookEntry[];
+}
+
+export function importPrompt(prompt: string, name?: string): Promise<ImportPromptResult> {
+  return request<ImportPromptResult>('/api/import/prompt', {
+    method: 'POST',
+    body: JSON.stringify({ prompt, name: name || '' }),
+  });
 }

@@ -7,6 +7,7 @@ import LLMConfigScreen from './components/LLMConfigScreen.vue';
 import ManageMenu, { type ManageTarget } from './components/ManageMenu.vue';
 import CharacterManageScreen from './components/CharacterManageScreen.vue';
 import CharacterEditScreen from './components/CharacterEditScreen.vue';
+import ImportPromptScreen from './components/ImportPromptScreen.vue';
 import LorebookManageScreen from './components/LorebookManageScreen.vue';
 import LorebookEditScreen from './components/LorebookEditScreen.vue';
 import ProfileScreen from './components/ProfileScreen.vue';
@@ -22,6 +23,7 @@ type Screen =
   | 'config'
   | 'character-manage'
   | 'character-edit'
+  | 'import-prompt'
   | 'lorebook-manage'
   | 'lorebook-edit'
   | 'profile'
@@ -103,6 +105,7 @@ function handleBack() {
   if (screen.value === 'chat') screen.value = 'welcome';
   else if (screen.value === 'character-manage') screen.value = 'welcome';
   else if (screen.value === 'character-edit') screen.value = 'welcome';
+  else if (screen.value === 'import-prompt') screen.value = 'welcome';
   else if (screen.value === 'lorebook-manage') screen.value = 'welcome';
   else if (screen.value === 'lorebook-edit') screen.value = 'welcome';
   else if (screen.value === 'profile') screen.value = 'welcome';
@@ -144,6 +147,14 @@ function handleBack() {
         @back="handleBack"
         @create="handleCreateCharacter"
         @edit="handleEditCharacter"
+        @import-prompt="screen = 'import-prompt'"
+        @toast="(msg, type) => showtoast(msg, type)"
+      />
+      <ImportPromptScreen
+        v-else-if="screen === 'import-prompt'"
+        key="import-prompt"
+        @back="handleBack"
+        @saved="() => { screen = 'character-manage' }"
         @toast="(msg, type) => showtoast(msg, type)"
       />
       <CharacterEditScreen

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { ArrowLeft, Plus, Pencil, Trash2, Loader2, User } from 'lucide-vue-next';
+import { ArrowLeft, Plus, Pencil, Trash2, Loader2, User, Wand2 } from 'lucide-vue-next';
 import type { CharacterCard } from '../types';
 import { listCharacters, deleteCharacter } from '../services/characterService';
 import { readCharacterTheme } from '../theme';
@@ -9,6 +9,7 @@ const emit = defineEmits<{
   back: [];
   create: [];
   edit: [id: string];
+  importPrompt: [];
   toast: [msg: string, type: 'success' | 'error'];
 }>();
 
@@ -54,10 +55,16 @@ async function handleDelete(card: CharacterCard) {
     </header>
 
     <div class="manage-content">
-      <button class="create-btn" @click="emit('create')">
-        <Plus :size="18" />
-        <span>新建角色</span>
-      </button>
+      <div class="top-actions">
+        <button class="create-btn" @click="emit('create')">
+          <Plus :size="18" />
+          <span>新建角色</span>
+        </button>
+        <button class="import-btn" @click="emit('importPrompt')">
+          <Wand2 :size="18" />
+          <span>从提示词导入</span>
+        </button>
+      </div>
 
       <div v-if="loading" class="empty-state">
         <Loader2 :size="32" class="spin" />
@@ -165,6 +172,27 @@ async function handleDelete(card: CharacterCard) {
 }
 
 .create-btn:hover { box-shadow: 0 4px 16px var(--shadow-lg); }
+
+.top-actions { display: flex; gap: 12px; flex-wrap: wrap; }
+
+.import-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 24px;
+  border-radius: 14px;
+  border: 1px solid var(--color-primary);
+  background: var(--color-primary-container);
+  color: var(--color-primary);
+  font-size: 14px;
+  font-weight: 700;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.import-btn:hover { box-shadow: 0 4px 16px var(--shadow-lg); }
 
 .empty-state {
   display: flex;

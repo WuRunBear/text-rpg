@@ -1,7 +1,15 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api.routes import chat, characters, lorebook, profile, sessions, state
+from app.api.routes import (
+    characters,
+    chat,
+    importer,
+    lorebook,
+    profile,
+    sessions,
+    state,
+)
 from app.config import get_settings
 
 settings = get_settings()
@@ -22,6 +30,7 @@ app.include_router(sessions.router)
 app.include_router(characters.router)
 app.include_router(lorebook.router)
 app.include_router(profile.router)
+app.include_router(importer.router)
 
 
 @app.get("/api/health")

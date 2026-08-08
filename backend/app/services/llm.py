@@ -12,6 +12,7 @@ def _build_payload(
     messages: list[dict],
     temperature: float | None,
     max_tokens: int | None,
+    json_mode: bool = False,
 ) -> dict:
     settings = get_settings()
     payload: dict = {"model": settings.llm_model, "messages": messages}
@@ -23,6 +24,8 @@ def _build_payload(
         payload["max_tokens"] = max_tokens
     elif settings.llm_max_tokens is not None:
         payload["max_tokens"] = settings.llm_max_tokens
+    if json_mode:
+        payload["response_format"] = {"type": "json_object"}
     return payload
 
 
@@ -30,13 +33,14 @@ async def chat_messages(
     messages: list[dict],
     temperature: float | None = None,
     max_tokens: int | None = None,
+    json_mode: bool = False,
 ) -> str:
     settings = get_settings()
     if not settings.llm_api_key:
         raise LLMError("未配置 LLM_API_KEY，请在 backend/.env 中配置")
 
     url = settings.llm_base_url.rstrip("/") + "/chat/completions"
-    payload = _build_payload(messages, temperature, max_tokens)
+    payload = _build_payload(messages, temperature, max_tokens, json_mode)
 
     try:
         async with httpx.AsyncClient(timeout=120) as client:
