@@ -23,6 +23,9 @@ class Settings(BaseSettings):
     summary_chunk_messages: int = 10
     scan_depth: int = 4
 
+    import_max_characters: int = 6
+    import_max_lore_entries: int = 8
+
 
 @lru_cache
 def get_settings() -> Settings:

@@ -48,7 +48,7 @@ def test_strip_fences():
 
 
 def test_parse_world_response():
-    entries, names = importer.parse_world_response(WORLD_JSON)
+    entries, names = importer.parse_world_response(WORLD_JSON, 8, 6)
     assert len(entries) == 1
     assert entries[0].name == "神州大陆"
     assert entries[0].keys == ["神州大陆", "修仙者"]
@@ -57,15 +57,21 @@ def test_parse_world_response():
     assert names == ["张雪峰", "马老师"]
 
 
+def test_parse_world_response_limits():
+    entries, names = importer.parse_world_response(WORLD_JSON, 0, 1)
+    assert entries == []
+    assert names == ["张雪峰"]
+
+
 def test_parse_world_response_missing_characters():
-    entries, names = importer.parse_world_response('{"lorebook": []}')
+    entries, names = importer.parse_world_response('{"lorebook": []}', 8, 6)
     assert entries == []
     assert names == []
 
 
 def test_parse_world_response_invalid_json():
     with pytest.raises(ValueError):
-        importer.parse_world_response("not json at all")
+        importer.parse_world_response("not json at all", 8, 6)
 
 
 def test_parse_character_response():
@@ -85,30 +91,42 @@ def test_parse_character_response_empty_name_falls_back():
 
 
 def test_parse_refine_response():
-    entries = importer.parse_refine_response(REFINE_JSON)
+    entries = importer.parse_refine_response(REFINE_JSON, 8)
     assert len(entries) == 1
     assert entries[0].name == "师徒关系"
     assert entries[0].keys == ["师徒"]
 
 
-def test_merge_lorebook_dedup_and_cap(monkeypatch):
+def test_merge_lorebook_dedup_and_cap():
     e1 = LorebookEntry(id="", name="神州大陆", content="A")
     e2 = LorebookEntry(id="", name="师徒关系", content="B")
     dup = LorebookEntry(id="", name="神州大陆", content="重复")
-    monkeypatch.setattr(importer, "MAX_LORE_ENTRIES", 2)
-    merged = importer.merge_lorebook([e1, e2], [dup])
+    merged = importer.merge_lorebook([e1, e2], [dup], 2)
     assert [e.name for e in merged] == ["神州大陆", "师徒关系"]
     assert merged[0].content == "A"
 
 
-def test_extract_full_flow(monkeypatch):
-    queue = [WORLD_JSON, CHAR_JSON, CHAR2_JSON, REFINE_JSON]
+def test_merge_lorebook_limit():
+    e1 = LorebookEntry(id="", name="A", content="A")
+    e2 = LorebookEntry(id="", name="B", content="B")
+    e3 = LorebookEntry(id="", name="C", content="C")
+    merged = importer.merge_lorebook([e1], [e2, e3], 2)
+    assert [e.name for e in merged] == ["A", "B"]
+
+
+def _queue_fake(queue):
     calls = []
 
     async def fake_llm(messages, **kw):
         calls.append(messages)
         return queue.pop(0)
 
+    return fake_llm, calls
+
+
+def test_extract_full_flow(monkeypatch):
+    queue = [WORLD_JSON, CHAR_JSON, CHAR2_JSON, REFINE_JSON]
+    fake_llm, calls = _queue_fake(queue)
     monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
 
     characters, entries = asyncio.run(importer.extract(PROMPT, "name_hint"))
@@ -126,27 +144,19 @@ def test_extract_full_flow(monkeypatch):
 
 def test_extract_world_retry_then_success(monkeypatch):
     queue = ["bad json", WORLD_JSON, CHAR_JSON, CHAR2_JSON, REFINE_JSON]
-    calls = []
-
-    async def fake_llm(messages, **kw):
-        calls.append(kw.get("json_mode"))
-        return queue.pop(0)
-
+    fake_llm, calls = _queue_fake(queue)
     monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
 
     characters, entries = asyncio.run(importer.extract(PROMPT, ""))
     assert len(calls) == 5
-    assert calls[0] is True and calls[1] is True
+    assert calls[0][0]["content"] == importer.WORLD_PROMPT
     assert len(characters) == 2
     assert len(entries) == 2
 
 
 def test_extract_character_failure_skips(monkeypatch):
     queue = [WORLD_JSON, "bad json", "bad json", CHAR2_JSON, REFINE_JSON]
-
-    async def fake_llm(messages, **kw):
-        return queue.pop(0)
-
+    fake_llm, calls = _queue_fake(queue)
     monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
 
     characters, entries = asyncio.run(importer.extract(PROMPT, ""))
@@ -157,10 +167,7 @@ def test_extract_character_failure_skips(monkeypatch):
 
 def test_extract_all_characters_fail_raises(monkeypatch):
     queue = [WORLD_JSON, "bad json", "bad json", "bad json", "bad json"]
-
-    async def fake_llm(messages, **kw):
-        return queue.pop(0)
-
+    fake_llm, calls = _queue_fake(queue)
     monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
 
     with pytest.raises(ValueError, match="未能提取任何角色卡"):
@@ -171,17 +178,12 @@ def test_extract_empty_names_fallback(monkeypatch):
     empty_world = '{"lorebook": [], "character_names": []}'
     no_name_char = '{"personality": "孤傲"}'
     queue = [empty_world, empty_world, no_name_char, REFINE_JSON]
-    calls = []
-
-    async def fake_llm(messages, **kw):
-        calls.append(messages[1]["content"])
-        return queue.pop(0)
-
+    fake_llm, calls = _queue_fake(queue)
     monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
 
     characters, entries = asyncio.run(importer.extract(PROMPT, "诸葛亮"))
     assert len(calls) == 4
-    assert "至少一个角色名称" in calls[1]
+    assert "至少一个角色名称" in calls[1][1]["content"]
     assert len(characters) == 1
     assert characters[0].name == "诸葛亮"
     assert len(entries) == 1
@@ -190,16 +192,51 @@ def test_extract_empty_names_fallback(monkeypatch):
 
 def test_extract_refine_failure_not_fatal(monkeypatch):
     queue = [WORLD_JSON, CHAR_JSON, CHAR2_JSON, "bad json", "bad json"]
-
-    async def fake_llm(messages, **kw):
-        return queue.pop(0)
-
+    fake_llm, calls = _queue_fake(queue)
     monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
 
     characters, entries = asyncio.run(importer.extract(PROMPT, ""))
     assert len(characters) == 2
     assert len(entries) == 1
     assert entries[0].name == "神州大陆"
+
+
+def test_extract_exclude_names_skips_existing(monkeypatch):
+    queue = [WORLD_JSON, CHAR2_JSON, REFINE_JSON]
+    fake_llm, calls = _queue_fake(queue)
+    monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
+
+    characters, entries = asyncio.run(importer.extract(PROMPT, "", ["张雪峰"]))
+    assert len(calls) == 3
+    assert "已提取角色：张雪峰" in calls[0][1]["content"]
+    assert "列出尚未提取的其他角色" in calls[0][1]["content"]
+    assert len(characters) == 1
+    assert characters[0].name == "马老师"
+    assert "提取角色「马老师」" in calls[1][1]["content"]
+
+
+def test_extract_stream_events_order(monkeypatch):
+    queue = [WORLD_JSON, CHAR_JSON, CHAR2_JSON, REFINE_JSON]
+    fake_llm, calls = _queue_fake(queue)
+    monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
+
+    events = []
+
+    async def run():
+        async for event, item in importer.extract_stream(PROMPT, ""):
+            events.append((event, item.name if hasattr(item, "name") else item))
+
+    asyncio.run(run())
+    assert [e for e, _ in events] == ["lorebook", "character", "character", "lorebook"]
+    assert events[0][1] == "神州大陆"
+    assert events[1][1] == "张雪峰"
+    assert events[2][1] == "马老师"
+    assert events[3][1] == "师徒关系"
+
+
+def test_extract_stream_raises_on_empty_prompt():
+    with pytest.raises(ValueError):
+        asyncio.run(importer.extract_stream("  ").__anext__())
 
 
 def test_extract_empty_prompt_rejected():
