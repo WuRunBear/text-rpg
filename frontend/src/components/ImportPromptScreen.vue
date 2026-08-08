@@ -17,7 +17,7 @@ const extracting = ref(false);
 const saving = ref(false);
 const error = ref('');
 
-const card = ref<CharacterCard | null>(null);
+const cards = ref<CharacterCard[]>([]);
 const entries = ref<LorebookEntry[]>([]);
 
 async function handleExtract() {
@@ -26,7 +26,7 @@ async function handleExtract() {
   error.value = '';
   try {
     const result = await importPrompt(prompt.value.trim(), nameHint.value.trim());
-    card.value = result.character;
+    cards.value = result.characters.map((c) => ({ ...c }));
     entries.value = result.lorebook.map((e) => ({ ...e }));
   } catch (err: any) {
     error.value = err.message || '提取失败';
@@ -36,7 +36,7 @@ async function handleExtract() {
 }
 
 function reset() {
-  card.value = null;
+  cards.value = [];
   entries.value = [];
   error.value = '';
 }
@@ -46,6 +46,29 @@ function splitList(raw: string): string[] {
     .split(/[,，]/)
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function addCard() {
+  cards.value.push({
+    id: '',
+    name: '',
+    description: '',
+    personality: '',
+    scenario: '',
+    first_mes: '',
+    mes_example: '',
+    system_prompt: '',
+    post_history_instructions: '',
+    creator_notes: cards.value[0]?.creator_notes ?? '',
+    alternate_greetings: [],
+    tags: [],
+    avatar_img: '',
+    extensions: {},
+  });
+}
+
+function removeCard(index: number) {
+  cards.value.splice(index, 1);
 }
 
 function addEntry() {
@@ -69,26 +92,34 @@ function removeEntry(index: number) {
 }
 
 async function handleCreate() {
-  if (!card.value || !card.value.name.trim()) return;
+  const validCards = cards.value.filter((c) => c.name.trim());
+  if (validCards.length === 0) return;
   saving.value = true;
   try {
-    const payload = {
-      name: card.value.name.trim(),
-      description: card.value.description,
-      personality: card.value.personality,
-      scenario: card.value.scenario,
-      first_mes: card.value.first_mes,
-      mes_example: card.value.mes_example,
-      system_prompt: card.value.system_prompt,
-      post_history_instructions: card.value.post_history_instructions,
-      creator_notes: card.value.creator_notes,
-      alternate_greetings: card.value.alternate_greetings ?? [],
-      tags: card.value.tags ?? [],
-      avatar_img: card.value.avatar_img ?? '',
-      extensions: {},
-    };
-    const created = await createCharacter(payload);
+    let createdCards = 0;
     let createdEntries = 0;
+    for (const c of validCards) {
+      try {
+        await createCharacter({
+          name: c.name.trim(),
+          description: c.description,
+          personality: c.personality,
+          scenario: c.scenario,
+          first_mes: c.first_mes,
+          mes_example: c.mes_example,
+          system_prompt: c.system_prompt,
+          post_history_instructions: c.post_history_instructions,
+          creator_notes: c.creator_notes,
+          alternate_greetings: c.alternate_greetings ?? [],
+          tags: c.tags ?? [],
+          avatar_img: c.avatar_img ?? '',
+          extensions: {},
+        });
+        createdCards += 1;
+      } catch (err: any) {
+        emit('toast', `角色「${c.name}」创建失败：${err.message || '未知错误'}`, 'error');
+      }
+    }
     for (const entry of entries.value) {
       const name = entry.name.trim();
       if (!name) continue;
@@ -110,7 +141,11 @@ async function handleCreate() {
         emit('toast', `世界书条目「${name}」创建失败：${err.message || '未知错误'}`, 'error');
       }
     }
-    emit('toast', `角色「${created.name}」已创建${createdEntries ? `，世界书 ${createdEntries} 条` : ''}`, 'success');
+    emit(
+      'toast',
+      `已创建 ${createdCards} 张角色卡${createdEntries ? `、世界书 ${createdEntries} 条` : ''}`,
+      'success'
+    );
     emit('saved');
   } catch (err: any) {
     emit('toast', `创建失败：${err.message || '未知错误'}`, 'error');
@@ -130,10 +165,10 @@ async function handleCreate() {
     </header>
 
     <div class="import-content">
-      <p class="import-desc">粘贴已有的角色扮演设定提示词，AI 会自动拆分为角色卡（人设/性格/场景/开场白）与世界书条目（世界观/关系/地点等），确认后可创建。</p>
+      <p class="import-desc">粘贴已有的角色扮演设定提示词（可包含多个角色与整体世界观），AI 会自动拆分为角色卡（每个角色一张）与世界书条目（世界观/关系/地点等），确认后可创建。</p>
 
       <!-- 输入阶段 -->
-      <template v-if="!card">
+      <template v-if="!cards.length">
         <div class="form-group">
           <label>设定提示词 <span class="required">*</span></label>
           <textarea
@@ -170,46 +205,60 @@ async function handleCreate() {
         </div>
 
         <div class="preview-section">
-          <h3 class="section-title">角色卡</h3>
-          <div class="form-group">
-            <label>角色名称 <span class="required">*</span></label>
-            <input v-model="card.name" type="text" />
+          <div class="section-header">
+            <h3 class="section-title">角色卡（{{ cards.length }} 张）</h3>
+            <button class="add-entry-btn" @click="addCard">
+              <Plus :size="16" />
+              <span>添加角色</span>
+            </button>
           </div>
-          <div class="form-group">
-            <label>角色描述</label>
-            <textarea v-model="card.description" rows="2"></textarea>
-          </div>
-          <div class="form-group">
-            <label>性格与扮演规则</label>
-            <textarea v-model="card.personality" rows="5"></textarea>
-          </div>
-          <div class="form-group">
-            <label>场景设定</label>
-            <textarea v-model="card.scenario" rows="3"></textarea>
-          </div>
-          <div class="form-group">
-            <label>开场白</label>
-            <textarea v-model="card.first_mes" rows="2"></textarea>
-          </div>
-          <div class="form-group">
-            <label>标签（逗号分隔）</label>
-            <input type="text" :value="(card.tags || []).join(', ')" @input="card.tags = ($event.target as HTMLInputElement).value.split(/[,，]/).map((s: string) => s.trim()).filter(Boolean)" />
-          </div>
-          <details class="advanced">
-            <summary>高级字段（system_prompt / 历史末尾指令 / 示例对话）</summary>
-            <div class="form-group">
-              <label>system_prompt</label>
-              <textarea v-model="card.system_prompt" rows="3"></textarea>
+
+          <div v-if="cards.length === 0" class="empty-hint">未检测到角色，可手动添加。</div>
+
+          <div v-for="(c, ci) in cards" :key="ci" class="card-block">
+            <div class="entry-header">
+              <span class="card-index">角色 {{ ci + 1 }}</span>
+              <input v-model="c.name" type="text" placeholder="角色名称" class="entry-name" />
+              <button class="del-btn" @click="removeCard(ci)" aria-label="删除" title="删除">
+                <Trash2 :size="16" />
+              </button>
             </div>
             <div class="form-group">
-              <label>post_history_instructions</label>
-              <textarea v-model="card.post_history_instructions" rows="2"></textarea>
+              <label>角色描述</label>
+              <textarea v-model="c.description" rows="2"></textarea>
             </div>
             <div class="form-group">
-              <label>示例对话</label>
-              <textarea v-model="card.mes_example" rows="3"></textarea>
+              <label>性格与扮演规则</label>
+              <textarea v-model="c.personality" rows="5"></textarea>
             </div>
-          </details>
+            <div class="form-group">
+              <label>场景设定</label>
+              <textarea v-model="c.scenario" rows="3"></textarea>
+            </div>
+            <div class="form-group">
+              <label>开场白</label>
+              <textarea v-model="c.first_mes" rows="2"></textarea>
+            </div>
+            <div class="form-group">
+              <label>标签（逗号分隔）</label>
+              <input type="text" :value="(c.tags || []).join(', ')" @input="c.tags = ($event.target as HTMLInputElement).value.split(/[,，]/).map((s: string) => s.trim()).filter(Boolean)" />
+            </div>
+            <details class="advanced">
+              <summary>高级字段（system_prompt / 历史末尾指令 / 示例对话）</summary>
+              <div class="form-group">
+                <label>system_prompt</label>
+                <textarea v-model="c.system_prompt" rows="3"></textarea>
+              </div>
+              <div class="form-group">
+                <label>post_history_instructions</label>
+                <textarea v-model="c.post_history_instructions" rows="2"></textarea>
+              </div>
+              <div class="form-group">
+                <label>示例对话</label>
+                <textarea v-model="c.mes_example" rows="3"></textarea>
+              </div>
+            </details>
+          </div>
         </div>
 
         <div class="preview-section">
@@ -268,10 +317,20 @@ async function handleCreate() {
           </div>
         </div>
 
-        <button class="create-btn" :disabled="saving || !card.name.trim()" @click="handleCreate">
+        <button
+          class="create-btn"
+          :disabled="saving || !cards.some((c) => c.name.trim())"
+          @click="handleCreate"
+        >
           <Loader2 v-if="saving" :size="18" class="spin" />
           <Check v-else :size="18" />
-          <span>{{ saving ? '创建中...' : `创建角色卡 + ${entries.filter((e) => e.name.trim()).length} 条世界书` }}</span>
+          <span>
+            {{
+              saving
+                ? '创建中...'
+                : `创建 ${cards.filter((c) => c.name.trim()).length} 张角色卡 + ${entries.filter((e) => e.name.trim()).length} 条世界书`
+            }}
+          </span>
         </button>
       </template>
     </div>
@@ -331,6 +390,26 @@ async function handleCreate() {
   font-size: 13px;
   color: var(--color-on-surface-variant);
   line-height: 1.6;
+}
+
+.card-block {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  border: 1px solid var(--color-outline-variant);
+  background: var(--color-surface-container-lowest);
+}
+
+.card-index {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-primary);
+  padding: 4px 10px;
+  border-radius: 50px;
+  background: var(--color-primary-container);
+  flex-shrink: 0;
 }
 
 .form-group { display: flex; flex-direction: column; gap: 8px; }

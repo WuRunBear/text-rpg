@@ -10,17 +10,30 @@ PROMPT = "你是张雪峰，考研名师。\n\n## 世界观\n故事发生在神�
 def _valid_json_text() -> str:
     return """```json
 {
-  "character": {
-    "name": "张雪峰",
-    "description": "考研名师",
-    "personality": "东北大哥语气，快节奏段子化",
-    "scenario": "普通家庭孩子来咨询志愿填报",
-    "first_mes": "你好，我是张雪峰。",
-    "mes_example": "",
-    "system_prompt": "不跳出角色",
-    "post_history_instructions": "不要跳出角色",
-    "tags": ["导师", "志愿填报"]
-  },
+  "characters": [
+    {
+      "name": "张雪峰",
+      "description": "考研名师",
+      "personality": "东北大哥语气，快节奏段子化",
+      "scenario": "普通家庭孩子来咨询志愿填报",
+      "first_mes": "你好，我是张雪峰。",
+      "mes_example": "",
+      "system_prompt": "不跳出角色",
+      "post_history_instructions": "不要跳出角色",
+      "tags": ["导师", "志愿填报"]
+    },
+    {
+      "name": "马老师",
+      "description": "职场导师",
+      "personality": "犀利毒舌",
+      "scenario": "",
+      "first_mes": "我是马老师。",
+      "mes_example": "",
+      "system_prompt": "",
+      "post_history_instructions": "",
+      "tags": ["导师"]
+    }
+  ],
   "lorebook": [
     {
       "name": "神州大陆",
@@ -41,13 +54,16 @@ def test_strip_fences():
 
 
 def test_parse_response_fields():
-    card, entries = importer.parse_response(_valid_json_text(), "name_hint", PROMPT)
+    characters, entries = importer.parse_response(_valid_json_text(), "name_hint", PROMPT)
+    assert len(characters) == 2
+    card = characters[0]
     assert card.id == ""
     assert card.name == "张雪峰"
     assert card.personality.startswith("东北大哥语气")
     assert card.first_mes
     assert card.tags == ["导师", "志愿填报"]
     assert PROMPT in card.creator_notes
+    assert characters[1].name == "马老师"
     assert len(entries) == 1
     assert entries[0].name == "神州大陆"
     assert entries[0].keys == ["神州大陆", "修仙者"]
@@ -55,11 +71,26 @@ def test_parse_response_fields():
     assert entries[0].id == ""
 
 
+def test_parse_response_single_dict_characters():
+    text = '{"characters": {"name": "诸葛亮", "tags": ["军师"]}, "lorebook": []}'
+    characters, entries = importer.parse_response(text, "", PROMPT)
+    assert len(characters) == 1
+    assert characters[0].name == "诸葛亮"
+    assert entries == []
+
+
 def test_parse_response_missing_fields_fallbacks():
-    card, entries = importer.parse_response('{"character": {"name": "  "}}', "诸葛亮", PROMPT)
-    assert card.name == "诸葛亮"
-    assert card.personality == ""
-    assert card.tags == []
+    characters, entries = importer.parse_response('{"characters": [{"name": "  "}]}', "诸葛亮", PROMPT)
+    assert len(characters) == 1
+    assert characters[0].name == "诸葛亮"
+    assert characters[0].personality == ""
+    assert characters[0].tags == []
+    assert entries == []
+
+
+def test_parse_response_missing_characters_returns_empty():
+    characters, entries = importer.parse_response('{"lorebook": []}', "", PROMPT)
+    assert characters == []
     assert entries == []
 
 
@@ -82,10 +113,11 @@ def test_extract_retry_then_success(monkeypatch):
     async def run():
         return await importer.extract(PROMPT, "")
 
-    card, entries = asyncio.run(run())
+    characters, entries = asyncio.run(run())
     assert len(calls) == 2
     assert calls[0] is True and calls[1] is True
-    assert card.name == "张雪峰"
+    assert len(characters) == 2
+    assert characters[0].name == "张雪峰"
     assert len(entries) == 1
 
 

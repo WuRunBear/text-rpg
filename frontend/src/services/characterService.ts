@@ -48,7 +48,7 @@ export function deleteCharacter(id: string): Promise<void> {
 }
 
 export interface ImportPromptResult {
-  character: CharacterCard;
+  characters: CharacterCard[];
   lorebook: LorebookEntry[];
 }
 
