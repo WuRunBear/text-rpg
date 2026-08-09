@@ -1,4 +1,4 @@
-import type { CharacterCard, CharacterExtensions, ChatTheme } from './types';
+import type { CharacterExtensions, ChatTheme } from './types';
 
 export const DEFAULT_CHAT_THEME: ChatTheme = {
   headerGradient: 'linear-gradient(135deg, #5b21b6, #a78bfa)',
@@ -75,19 +75,21 @@ export const PRESET_THEMES: ChatTheme[] = [
   },
 ];
 
-export function cardExtensions(card: CharacterCard): CharacterExtensions {
-  return (card.extensions ?? {}) as CharacterExtensions;
+type ThemedEntity = { extensions?: Record<string, unknown> };
+
+export function cardExtensions(entity: ThemedEntity): CharacterExtensions {
+  return (entity.extensions ?? {}) as CharacterExtensions;
 }
 
-export function readCharacterTheme(card: CharacterCard): ChatTheme {
-  const theme = cardExtensions(card).theme;
+export function readCharacterTheme(entity: ThemedEntity): ChatTheme {
+  const theme = cardExtensions(entity).theme;
   if (theme && typeof theme.primaryColor === 'string') {
     return { ...DEFAULT_CHAT_THEME, ...theme };
   }
   return DEFAULT_CHAT_THEME;
 }
 
-export function readCharacterSuggestions(card: CharacterCard): string[] {
-  const list = cardExtensions(card).suggestions;
+export function readCharacterSuggestions(entity: ThemedEntity): string[] {
+  const list = cardExtensions(entity).suggestions;
   return Array.isArray(list) ? list.filter((s) => typeof s === 'string') : [];
 }

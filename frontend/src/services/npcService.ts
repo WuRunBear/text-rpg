@@ -1,4 +1,4 @@
-import type { CharacterCard, LorebookEntry } from '../types';
+import type { LorebookEntry, Npc } from '../types';
 
 async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const res = await fetch(url, {
@@ -21,34 +21,34 @@ async function request<T>(url: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
-export function listCharacters(): Promise<CharacterCard[]> {
-  return request<CharacterCard[]>('/api/characters');
+export function listNpcs(): Promise<Npc[]> {
+  return request<Npc[]>('/api/npcs');
 }
 
-export function getCharacter(id: string): Promise<CharacterCard> {
-  return request<CharacterCard>(`/api/characters/${id}`);
+export function getNpc(id: string): Promise<Npc> {
+  return request<Npc>(`/api/npcs/${id}`);
 }
 
-export function createCharacter(card: Partial<CharacterCard> & { name: string }): Promise<CharacterCard> {
-  return request<CharacterCard>('/api/characters', {
+export function createNpc(npc: Partial<Npc> & { name: string }): Promise<Npc> {
+  return request<Npc>('/api/npcs', {
     method: 'POST',
-    body: JSON.stringify(card),
+    body: JSON.stringify(npc),
   });
 }
 
-export function updateCharacter(id: string, card: Partial<CharacterCard> & { name: string }): Promise<CharacterCard> {
-  return request<CharacterCard>(`/api/characters/${id}`, {
+export function updateNpc(id: string, npc: Partial<Npc> & { name: string }): Promise<Npc> {
+  return request<Npc>(`/api/npcs/${id}`, {
     method: 'PUT',
-    body: JSON.stringify(card),
+    body: JSON.stringify(npc),
   });
 }
 
-export function deleteCharacter(id: string): Promise<void> {
-  return request<void>(`/api/characters/${id}`, { method: 'DELETE' });
+export function deleteNpc(id: string): Promise<void> {
+  return request<void>(`/api/npcs/${id}`, { method: 'DELETE' });
 }
 
 export interface ImportPromptResult {
-  characters: CharacterCard[];
+  npcs: Npc[];
   lorebook: LorebookEntry[];
 }
 

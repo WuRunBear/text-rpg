@@ -1,10 +1,10 @@
 from app.models.chat import ChatMessage
-from app.models.character import CharacterCard
+from app.models.npc import Npc
 from app.services import prompt_builder
 
 
 def _make_card():
-    return CharacterCard(
+    return Npc(
         id="test",
         name="测试角色",
         description="描述：{{char}}的{{user}}",

@@ -5,9 +5,10 @@ from typing import Any
 from pydantic import BaseModel, Field
 
 
-class CharacterCard(BaseModel):
+class Npc(BaseModel):
     id: str
     name: str
+    role: str = ""
     description: str = ""
     personality: str = ""
     scenario: str = ""
@@ -22,9 +23,10 @@ class CharacterCard(BaseModel):
     extensions: dict[str, Any] = Field(default_factory=dict)
 
 
-class CharacterCardCreate(BaseModel):
+class NpcCreate(BaseModel):
     id: str | None = None
     name: str
+    role: str = ""
     description: str = ""
     personality: str = ""
     scenario: str = ""

@@ -1,27 +1,27 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
-import { ArrowLeft, Plus, Pencil, Trash2, Loader2, User } from 'lucide-vue-next';
-import type { CharacterCard } from '../types';
-import { listCharacters, deleteCharacter } from '../services/characterService';
-import { readCharacterTheme } from '../theme';
+import { ArrowLeft, Plus, Pencil, Trash2, Loader2, BookOpen } from 'lucide-vue-next';
+import type { Story } from '../types';
+import { listStories, deleteStory } from '../services/storyService';
 
 const emit = defineEmits<{
   back: [];
   create: [];
   edit: [id: string];
+  play: [story: Story];
   toast: [msg: string, type: 'success' | 'error'];
 }>();
 
-const cards = ref<CharacterCard[]>([]);
+const stories = ref<Story[]>([]);
 const loading = ref(true);
 const deleting = ref('');
 
 async function load() {
   loading.value = true;
   try {
-    cards.value = await listCharacters();
+    stories.value = await listStories();
   } catch (err: any) {
-    emit('toast', `加载角色卡失败：${err.message || '未知错误'}`, 'error');
+    emit('toast', `加载故事失败：${err.message || '未知错误'}`, 'error');
   } finally {
     loading.value = false;
   }
@@ -29,12 +29,28 @@ async function load() {
 
 onMounted(load);
 
-async function handleDelete(card: CharacterCard) {
-  if (!window.confirm(`确定删除角色「${card.name}」吗？\n注意：引用它的历史会话将无法继续对话。`)) return;
-  deleting.value = card.id;
+function modeLabel(mode: Story['mode']) {
+  return mode === 'novel' ? '小说' : 'RPG';
+}
+
+function viewpointLabel(vp: Story['viewpoint']) {
+  return vp === 'protagonist' ? '主角视角' : '导演视角';
+}
+
+function timeStr(iso: string) {
   try {
-    await deleteCharacter(card.id);
-    emit('toast', `已删除「${card.name}」`, 'success');
+    return new Date(iso).toLocaleString();
+  } catch {
+    return '';
+  }
+}
+
+async function handleDelete(story: Story) {
+  if (!window.confirm(`确定删除故事「${story.title}」吗？\n其历史会话将无法继续。`)) return;
+  deleting.value = story.id;
+  try {
+    await deleteStory(story.id);
+    emit('toast', `已删除「${story.title}」`, 'success');
     await load();
   } catch (err: any) {
     emit('toast', `删除失败：${err.message || '未知错误'}`, 'error');
@@ -50,13 +66,13 @@ async function handleDelete(card: CharacterCard) {
       <button class="icon-btn" @click="emit('back')" aria-label="返回" title="返回">
         <ArrowLeft :size="20" />
       </button>
-      <span class="manage-title">角色卡管理</span>
+      <span class="manage-title">故事管理</span>
     </header>
 
     <div class="manage-content">
       <button class="create-btn" @click="emit('create')">
         <Plus :size="18" />
-        <span>新建角色</span>
+        <span>新建故事</span>
       </button>
 
       <div v-if="loading" class="empty-state">
@@ -64,31 +80,33 @@ async function handleDelete(card: CharacterCard) {
         <p>加载中...</p>
       </div>
 
-      <div v-else-if="cards.length === 0" class="empty-state">
-        <User :size="40" class="empty-icon" />
-        <p>还没有角色卡</p>
-        <span class="empty-hint">点击「新建角色」创建你的第一个角色</span>
+      <div v-else-if="stories.length === 0" class="empty-state">
+        <BookOpen :size="40" class="empty-icon" />
+        <p>还没有故事</p>
+        <span class="empty-hint">点击「新建故事」开启你的第一场叙事</span>
       </div>
 
-      <div v-else class="card-list">
-        <div v-for="card in cards" :key="card.id" class="card-row glass-vessel">
-          <div class="card-avatar" :style="{ background: readCharacterTheme(card).iconBg, color: readCharacterTheme(card).iconColor }">
-            <img v-if="card.avatar_img" :src="card.avatar_img" :alt="card.name" class="avatar-img" />
-            <User v-else :size="24" />
-          </div>
-          <div class="card-info">
-            <div class="card-name-row">
-              <span class="card-name">{{ card.name }}</span>
-              <span v-for="tag in card.tags" :key="tag" class="card-tag">{{ tag }}</span>
+      <div v-else class="story-list">
+        <div v-for="story in stories" :key="story.id" class="story-row glass-vessel">
+          <div class="story-info">
+            <div class="story-title-row">
+              <span class="story-title">{{ story.title }}</span>
+              <span class="badge mode-badge" :class="story.mode">{{ modeLabel(story.mode) }}</span>
+              <span class="badge vp-badge">{{ viewpointLabel(story.viewpoint) }}</span>
+              <span v-for="tag in story.tags" :key="tag" class="story-tag">{{ tag }}</span>
             </div>
-            <p class="card-desc">{{ card.description || '暂无描述' }}</p>
+            <p class="story-desc">{{ story.world_setting || '暂无世界观设定' }}</p>
+            <span class="story-time">更新于 {{ timeStr(story.updated_at) }}</span>
           </div>
-          <div class="card-actions">
-            <button class="action-btn" @click="emit('edit', card.id)" aria-label="编辑" title="编辑">
+          <div class="story-actions">
+            <button class="action-btn play" @click="emit('play', story)" aria-label="开始叙事" title="开始叙事">
+              <BookOpen :size="18" />
+            </button>
+            <button class="action-btn" @click="emit('edit', story.id)" aria-label="编辑" title="编辑">
               <Pencil :size="18" />
             </button>
-            <button class="action-btn danger" :disabled="deleting === card.id" @click="handleDelete(card)" aria-label="删除" title="删除">
-              <Loader2 v-if="deleting === card.id" :size="18" class="spin" />
+            <button class="action-btn danger" :disabled="deleting === story.id" @click="handleDelete(story)" aria-label="删除" title="删除">
+              <Loader2 v-if="deleting === story.id" :size="18" class="spin" />
               <Trash2 v-else :size="18" />
             </button>
           </div>
@@ -181,9 +199,9 @@ async function handleDelete(card: CharacterCard) {
 .spin { animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.card-list { display: flex; flex-direction: column; gap: 12px; }
+.story-list { display: flex; flex-direction: column; gap: 12px; }
 
-.card-row {
+.story-row {
   display: flex;
   align-items: center;
   gap: 16px;
@@ -192,25 +210,22 @@ async function handleDelete(card: CharacterCard) {
   border: 1px solid var(--color-outline-variant);
 }
 
-.card-avatar {
-  width: 52px;
-  height: 52px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  overflow: hidden;
+.story-info { flex: 1; min-width: 0; }
+
+.story-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.story-title { font-size: 16px; font-weight: 700; color: var(--color-on-surface); }
+
+.badge {
+  padding: 2px 10px;
+  border-radius: 50px;
+  font-size: 11px;
+  font-weight: 600;
 }
+.mode-badge.novel { background: var(--color-secondary-container); color: var(--color-secondary); }
+.mode-badge.rpg { background: var(--color-primary-container); color: var(--color-primary); }
+.vp-badge { background: var(--color-outline-variant); color: var(--color-on-surface-variant); }
 
-.avatar-img { width: 100%; height: 100%; object-fit: cover; }
-
-.card-info { flex: 1; min-width: 0; }
-
-.card-name-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.card-name { font-size: 16px; font-weight: 700; color: var(--color-on-surface); }
-
-.card-tag {
+.story-tag {
   padding: 2px 10px;
   border-radius: 50px;
   background: var(--color-secondary-container);
@@ -219,7 +234,7 @@ async function handleDelete(card: CharacterCard) {
   font-weight: 600;
 }
 
-.card-desc {
+.story-desc {
   margin-top: 4px;
   font-size: 13px;
   color: var(--color-on-surface-variant);
@@ -230,7 +245,9 @@ async function handleDelete(card: CharacterCard) {
   -webkit-box-orient: vertical;
 }
 
-.card-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.story-time { font-size: 11px; color: var(--color-outline); }
+
+.story-actions { display: flex; gap: 8px; flex-shrink: 0; }
 
 .action-btn {
   width: 36px;
@@ -247,6 +264,7 @@ async function handleDelete(card: CharacterCard) {
 }
 
 .action-btn:hover { color: var(--color-primary); border-color: var(--color-primary); }
+.action-btn.play:hover { color: #059669; border-color: #059669; }
 .action-btn.danger:hover { color: #dc2626; border-color: #dc2626; }
 .action-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>

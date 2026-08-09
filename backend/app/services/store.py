@@ -86,6 +86,7 @@ def list_sessions() -> list[SessionSummary]:
                     role_id=data.get("role_id", ""),
                     role_name=data.get("role_name", ""),
                     character_id=data.get("character_id", ""),
+                    story_id=data.get("story_id", ""),
                     created_at=data.get("created_at"),
                     updated_at=data.get("updated_at"),
                 )

@@ -3,7 +3,7 @@ import re
 from datetime import datetime
 
 from app.models.chat import ChatMessage
-from app.models.character import CharacterCard
+from app.models.npc import Npc
 
 logger = logging.getLogger(__name__)
 
@@ -68,7 +68,7 @@ def _parse_example(
 
 
 def build_messages(
-    character: CharacterCard,
+    character: Npc,
     persona_name: str,
     persona: str,
     memory: str,

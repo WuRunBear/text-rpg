@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Users, BookOpen, UserCircle, SlidersHorizontal, X, Wand2 } from 'lucide-vue-next';
+import { Users, BookOpen, UserCircle, SlidersHorizontal, X, Wand2, ScrollText } from 'lucide-vue-next';
 
-export type ManageTarget = 'character-manage' | 'import-prompt' | 'lorebook-manage' | 'profile' | 'variables';
+export type ManageTarget = 'story-manage' | 'npc-manage' | 'import-prompt' | 'lorebook-manage' | 'profile' | 'variables';
 
 const emit = defineEmits<{
   close: [];
@@ -9,8 +9,9 @@ const emit = defineEmits<{
 }>();
 
 const items: { target: ManageTarget; title: string; desc: string; icon: typeof Users }[] = [
-  { target: 'character-manage', title: '角色卡管理', desc: '创建、编辑、删除角色卡', icon: Users },
-  { target: 'import-prompt', title: '从提示词导入', desc: '把已有设定提示词解析为角色卡与世界书', icon: Wand2 },
+  { target: 'story-manage', title: '故事管理', desc: '创建、编辑、删除故事', icon: ScrollText },
+  { target: 'npc-manage', title: 'NPC 库管理', desc: '维护人物库（供故事 cast 引用）', icon: Users },
+  { target: 'import-prompt', title: '从提示词导入', desc: '把已有设定提示词解析为 NPC 与世界书', icon: Wand2 },
   { target: 'lorebook-manage', title: '世界书管理', desc: '维护关键词触发的世界设定条目', icon: BookOpen },
   { target: 'profile', title: 'Persona 设置', desc: '配置你的姓名与角色人设', icon: UserCircle },
   { target: 'variables', title: '会话变量', desc: '查看与编辑各会话的 Chat Variables', icon: SlidersHorizontal },

@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { ArrowLeft, Loader2, Wand2, Plus, Trash2, Check } from 'lucide-vue-next';
-import type { CharacterCard, LorebookEntry } from '../types';
-import { importPrompt, createCharacter } from '../services/characterService';
+import type { Npc, LorebookEntry } from '../types';
+import { importPrompt, createNpc } from '../services/npcService';
 import { createLorebookEntry } from '../services/lorebookService';
 
 const emit = defineEmits<{
@@ -17,7 +17,7 @@ const extracting = ref(false);
 const saving = ref(false);
 const error = ref('');
 
-const cards = ref<CharacterCard[]>([]);
+const cards = ref<Npc[]>([]);
 const entries = ref<LorebookEntry[]>([]);
 
 async function handleExtract() {
@@ -26,7 +26,7 @@ async function handleExtract() {
   error.value = '';
   try {
     const result = await importPrompt(prompt.value.trim(), nameHint.value.trim());
-    cards.value = result.characters.map((c) => ({ ...c }));
+    cards.value = result.npcs.map((c) => ({ ...c }));
     entries.value = result.lorebook.map((e) => ({ ...e }));
   } catch (err: any) {
     error.value = err.message || '提取失败';
@@ -52,6 +52,7 @@ function addCard() {
   cards.value.push({
     id: '',
     name: '',
+    role: '',
     description: '',
     personality: '',
     scenario: '',
@@ -100,8 +101,9 @@ async function handleCreate() {
     let createdEntries = 0;
     for (const c of validCards) {
       try {
-        await createCharacter({
+        await createNpc({
           name: c.name.trim(),
+          role: c.role ?? '',
           description: c.description,
           personality: c.personality,
           scenario: c.scenario,
@@ -117,7 +119,7 @@ async function handleCreate() {
         });
         createdCards += 1;
       } catch (err: any) {
-        emit('toast', `角色「${c.name}」创建失败：${err.message || '未知错误'}`, 'error');
+        emit('toast', `NPC「${c.name}」创建失败：${err.message || '未知错误'}`, 'error');
       }
     }
     for (const entry of entries.value) {
@@ -143,7 +145,7 @@ async function handleCreate() {
     }
     emit(
       'toast',
-      `已创建 ${createdCards} 张角色卡${createdEntries ? `、世界书 ${createdEntries} 条` : ''}`,
+      `已创建 ${createdCards} 个 NPC${createdEntries ? `、世界书 ${createdEntries} 条` : ''}`,
       'success'
     );
     emit('saved');
@@ -165,7 +167,7 @@ async function handleCreate() {
     </header>
 
     <div class="import-content">
-      <p class="import-desc">粘贴已有的角色扮演设定提示词（可包含多个角色与整体世界观），AI 会自动拆分为角色卡（每个角色一张）与世界书条目（世界观/关系/地点等），确认后可创建。</p>
+      <p class="import-desc">粘贴已有的角色扮演设定提示词（可包含多个角色与整体世界观），AI 会自动拆分为 NPC（每个角色一个）与世界书条目（世界观/关系/地点等），确认后可创建。</p>
 
       <!-- 输入阶段 -->
       <template v-if="!cards.length">
@@ -173,7 +175,7 @@ async function handleCreate() {
           <label>设定提示词 <span class="required">*</span></label>
           <textarea
             v-model="prompt"
-            placeholder="粘贴 systemPrompt / 角色设定全文..."
+            placeholder="粘贴 systemPrompt / 设定全文..."
             rows="10"
           ></textarea>
         </div>
@@ -186,7 +188,7 @@ async function handleCreate() {
         <button class="extract-btn" :disabled="!prompt.trim() || extracting" @click="handleExtract">
           <Loader2 v-if="extracting" :size="18" class="spin" />
           <Wand2 v-else :size="18" />
-          <span>{{ extracting ? 'AI 解析中...' : '提取角色卡与世界书' }}</span>
+          <span>{{ extracting ? 'AI 解析中...' : '提取 NPC 与世界书' }}</span>
         </button>
 
         <div v-if="error" class="error-box">
@@ -206,29 +208,29 @@ async function handleCreate() {
 
         <div class="preview-section">
           <div class="section-header">
-            <h3 class="section-title">角色卡（{{ cards.length }} 张）</h3>
+            <h3 class="section-title">NPC（{{ cards.length }} 个）</h3>
             <button class="add-entry-btn" @click="addCard">
               <Plus :size="16" />
-              <span>添加角色</span>
+              <span>添加 NPC</span>
             </button>
           </div>
 
-          <div v-if="cards.length === 0" class="empty-hint">未检测到角色，可手动添加。</div>
+          <div v-if="cards.length === 0" class="empty-hint">未检测到 NPC，可手动添加。</div>
 
           <div v-for="(c, ci) in cards" :key="ci" class="card-block">
             <div class="entry-header">
-              <span class="card-index">角色 {{ ci + 1 }}</span>
-              <input v-model="c.name" type="text" placeholder="角色名称" class="entry-name" />
+              <span class="card-index">NPC {{ ci + 1 }}</span>
+              <input v-model="c.name" type="text" placeholder="人物名称" class="entry-name" />
               <button class="del-btn" @click="removeCard(ci)" aria-label="删除" title="删除">
                 <Trash2 :size="16" />
               </button>
             </div>
             <div class="form-group">
-              <label>角色描述</label>
+              <label>人物描述</label>
               <textarea v-model="c.description" rows="2"></textarea>
             </div>
             <div class="form-group">
-              <label>性格与扮演规则</label>
+              <label>性格与台词风格</label>
               <textarea v-model="c.personality" rows="5"></textarea>
             </div>
             <div class="form-group">
@@ -328,7 +330,7 @@ async function handleCreate() {
             {{
               saving
                 ? '创建中...'
-                : `创建 ${cards.filter((c) => c.name.trim()).length} 张角色卡 + ${entries.filter((e) => e.name.trim()).length} 条世界书`
+                : `创建 ${cards.filter((c) => c.name.trim()).length}  个 NPC + ${entries.filter((e) => e.name.trim()).length} 条世界书`
             }}
           </span>
         </button>

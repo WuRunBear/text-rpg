@@ -2,17 +2,21 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
-    characters,
     chat,
     importer,
     lorebook,
+    npcs,
     profile,
     sessions,
     state,
+    stories,
 )
 from app.config import get_settings
+from app.services import npc_store
 
 settings = get_settings()
+
+npc_store.migrate_legacy()
 
 app = FastAPI(title="Text RPG Backend", version="0.1.0")
 
@@ -27,7 +31,8 @@ app.add_middleware(
 app.include_router(chat.router)
 app.include_router(state.router)
 app.include_router(sessions.router)
-app.include_router(characters.router)
+app.include_router(npcs.router)
+app.include_router(stories.router)
 app.include_router(lorebook.router)
 app.include_router(profile.router)
 app.include_router(importer.router)

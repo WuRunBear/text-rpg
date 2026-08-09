@@ -14,6 +14,7 @@ class Session(BaseModel):
     role_name: str = ""
     system_prompt: str = ""
     character_id: str = ""
+    story_id: str = ""
     persona: str = ""
     summary: str = ""
     variables: dict[str, str] = Field(default_factory=dict)
@@ -30,12 +31,14 @@ class SessionSummary(BaseModel):
     role_id: str
     role_name: str
     character_id: str = ""
+    story_id: str = ""
     created_at: datetime
     updated_at: datetime
 
 
 class SessionCreate(BaseModel):
     character_id: str = ""
+    story_id: str = ""
     role_id: str = ""
     role_name: str = ""
     system_prompt: str = ""

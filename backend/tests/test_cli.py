@@ -4,20 +4,20 @@ import json
 import pytest
 
 from app import cli
-from app.models.character import CharacterCard
+from app.models.npc import Npc
 from app.models.lorebook import LorebookEntry
 from app.services import llm
 
 
 def _cards():
     return [
-        CharacterCard(
+        Npc(
             id="",
             name="张雪峰",
             description="考研名师",
             personality="东北大哥语气",
         ),
-        CharacterCard(
+        Npc(
             id="",
             name="童锦程",
             description="情感导师",
@@ -51,7 +51,7 @@ def fake_stream(monkeypatch):
 def test_out_writes_review_files(tmp_path, fake_stream, capsys):
     out = tmp_path / "import"
     assert cli.main(["import-prompt", "--prompt", "设定全文", "--out", str(out)]) == 0
-    files = list((out / "characters").glob("*.json"))
+    files = list((out / "npcs").glob("*.json"))
     assert len(files) == 2
     assert len(list((out / "lorebook").glob("*.json"))) == 1
     for f in files:
@@ -67,8 +67,8 @@ def test_commit_creates_in_store(tmp_path, fake_stream, monkeypatch, capsys):
     created_cards = []
     created_entries = []
 
-    class FakeCharacterStore:
-        def list_cards(self):
+    class FakeNpcStore:
+        def list_npcs(self):
             return []
 
         def create(self, card):
@@ -85,7 +85,7 @@ def test_commit_creates_in_store(tmp_path, fake_stream, monkeypatch, capsys):
             created_entries.append(entry)
             return entry
 
-    monkeypatch.setattr(cli, "character_store", FakeCharacterStore())
+    monkeypatch.setattr(cli, "npc_store", FakeNpcStore())
     monkeypatch.setattr(cli, "lorebook", FakeLorebook())
 
     assert cli.main(["import-prompt", "--prompt", "x", "--commit"]) == 0
@@ -99,7 +99,7 @@ def test_commit_creates_in_store(tmp_path, fake_stream, monkeypatch, capsys):
 
 def test_out_resume_excludes_existing_names(tmp_path, monkeypatch):
     out = tmp_path / "import"
-    char_dir = out / "characters"
+    char_dir = out / "npcs"
     char_dir.mkdir(parents=True)
     (char_dir / "custom-keep.json").write_text(
         json.dumps({"id": "custom-keep", "name": "张雪峰"}, ensure_ascii=False),
@@ -124,7 +124,7 @@ def test_out_resume_excludes_existing_names(tmp_path, monkeypatch):
     assert cli.main(["import-prompt", "--prompt", "x", "--out", str(out)]) == 0
     assert captured_exclude == [["张雪峰"]]
     assert captured_lore == [["雾都"]]
-    assert (out / "characters" / "custom-keep.json").exists()
+    assert (out / "npcs" / "custom-keep.json").exists()
     assert len(list(char_dir.glob("*.json"))) == 2
 
 
@@ -132,9 +132,9 @@ def test_commit_resume_excludes_store_names(tmp_path, monkeypatch):
     captured_exclude = []
     captured_lore = []
 
-    class FakeCharacterStore:
-        def list_cards(self):
-            return [CharacterCard(id="a", name="张雪峰")]
+    class FakeNpcStore:
+        def list_npcs(self):
+            return [Npc(id="a", name="张雪峰")]
 
         def create(self, card):
             card.id = "x"
@@ -153,7 +153,7 @@ def test_commit_resume_excludes_store_names(tmp_path, monkeypatch):
         captured_lore.append(exclude_lorebook_names)
         yield "character", _cards()[1]
 
-    monkeypatch.setattr(cli, "character_store", FakeCharacterStore())
+    monkeypatch.setattr(cli, "npc_store", FakeNpcStore())
     monkeypatch.setattr(cli, "lorebook", FakeLorebook())
     monkeypatch.setattr(cli.importer, "extract_stream", _fake)
 
@@ -172,7 +172,7 @@ def test_partial_save_on_llm_error(tmp_path, monkeypatch):
     monkeypatch.setattr(cli.importer, "extract_stream", _fake)
 
     assert cli.main(["import-prompt", "--prompt", "x", "--out", str(out)]) == 1
-    files = list((out / "characters").glob("*.json"))
+    files = list((out / "npcs").glob("*.json"))
     assert len(files) == 1
     data = json.loads(files[0].read_text(encoding="utf-8"))
     assert data["name"] == "张雪峰"
@@ -183,14 +183,14 @@ def test_read_from_file(tmp_path, fake_stream, capsys):
     f.write_text("文件里的设定", encoding="utf-8")
     out = tmp_path / "o"
     cli.main(["import-prompt", "--file", str(f), "--out", str(out)])
-    assert (out / "characters").exists()
+    assert (out / "npcs").exists()
 
 
 def test_read_from_stdin(fake_stream, monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(cli.sys, "stdin", io.StringIO("管道输入设定"))
     out = tmp_path / "o"
     cli.main(["import-prompt", "--stdin", "--out", str(out)])
-    assert (out / "characters").exists()
+    assert (out / "npcs").exists()
 
 
 def test_empty_prompt_exits(tmp_path):

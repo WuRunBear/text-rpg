@@ -28,6 +28,13 @@ export function createSession(characterId: string): Promise<Session> {
   });
 }
 
+export function createStorySession(storyId: string): Promise<Session> {
+  return request<Session>('/api/sessions', {
+    method: 'POST',
+    body: JSON.stringify({ story_id: storyId }),
+  });
+}
+
 export function getSession(id: string): Promise<Session> {
   return request<Session>(`/api/sessions/${id}`);
 }

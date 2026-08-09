@@ -5,9 +5,9 @@ import sys
 import uuid
 from pathlib import Path
 
-from app.models.character import CharacterCard
 from app.models.lorebook import LorebookEntry
-from app.services import character_store, importer, llm, lorebook
+from app.models.npc import Npc
+from app.services import importer, llm, lorebook, npc_store
 
 
 def _read_prompt(args: argparse.Namespace) -> str:
@@ -25,13 +25,13 @@ def _read_prompt(args: argparse.Namespace) -> str:
 
 def _existing_names_commit() -> tuple[list[str], list[str]]:
     return (
-        [c.name for c in character_store.list_cards()],
+        [c.name for c in npc_store.list_npcs()],
         [e.name for e in lorebook.list_entries()],
     )
 
 
 def _existing_names_out(out_dir: Path) -> tuple[list[str], list[str]]:
-    char_dir = out_dir / "characters"
+    char_dir = out_dir / "npcs"
     names = []
     if char_dir.exists():
         for path in char_dir.glob("*.json"):
@@ -71,7 +71,7 @@ async def _run(args: argparse.Namespace) -> int:
         exclude, exclude_lore = _existing_names_commit()
     else:
         out_dir = Path(args.out)
-        (out_dir / "characters").mkdir(parents=True, exist_ok=True)
+        (out_dir / "npcs").mkdir(parents=True, exist_ok=True)
         (out_dir / "lorebook").mkdir(parents=True, exist_ok=True)
         exclude, exclude_lore = _existing_names_out(out_dir)
 
@@ -88,16 +88,16 @@ async def _run(args: argparse.Namespace) -> int:
             max_lore_entries=args.max_lore_entries,
         ):
             if event == "character":
-                card: CharacterCard = item
+                card: Npc = item
                 if args.commit:
                     card = card.model_copy(deep=True)
                     card.id = ""
-                    created = character_store.create(card)
+                    created = npc_store.create(card)
                     created_cards.append(f"{created.name} ({created.id})")
                 else:
                     card = card.model_copy(deep=True)
                     card.id = card.id or f"custom-{uuid.uuid4().hex[:8]}"
-                    _write_json(out_dir / "characters" / f"{card.id}.json", card.model_dump(mode="json"))
+                    _write_json(out_dir / "npcs" / f"{card.id}.json", card.model_dump(mode="json"))
                     created_cards.append(f"{card.name} ({card.id})")
             else:
                 entry: LorebookEntry = item
@@ -164,7 +164,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument(
         "--commit",
         action="store_true",
-        help="直接写入 data/characters 与 data/lorebook 落库",
+        help="直接写入 data/npcs 与 data/lorebook 落库",
     )
     p.add_argument(
         "--max-characters",

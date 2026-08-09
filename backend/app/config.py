@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     llm_temperature: float = 0.8
     llm_max_tokens: int = 2048
 
+    state_update_enabled: bool = True
+    state_update_model: str = ""
+
     host: str = "0.0.0.0"
     port: int = 8000
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:5174"]

@@ -50,13 +50,14 @@ export async function testConnection(): Promise<{ success: boolean; message: str
   }
 }
 
-export async function chat(sessionId: string, userInput: string): Promise<string> {
+export async function chat(sessionId: string, userInput: string, continueFlag = false): Promise<string> {
   const res = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       session_id: sessionId,
       user_input: userInput,
+      continue: continueFlag,
     }),
   });
 

@@ -6,34 +6,49 @@ import {
   Moon,
   Settings,
   Plus,
-  User,
-  Loader2,
   Library,
+  Loader2,
+  BookOpen,
 } from 'lucide-vue-next';
-import type { CharacterCard } from '../types';
-import { listCharacters } from '../services/characterService';
-import { readCharacterTheme } from '../theme';
+import type { Story } from '../types';
+import { listStories } from '../services/storyService';
 
 const emit = defineEmits<{
   config: [];
   manage: [];
-  selectCharacter: [card: CharacterCard];
-  createCharacter: [];
+  play: [story: Story];
+  createStory: [];
   toast: [msg: string, type: 'success' | 'error'];
 }>();
 
 const theme = inject<Ref<'light' | 'dark'>>('theme')!;
 const toggleTheme = inject<() => void>('toggleTheme')!;
 
-const cards = ref<CharacterCard[]>([]);
+const stories = ref<Story[]>([]);
 const loading = ref(true);
+
+function modeLabel(mode: Story['mode']) {
+  return mode === 'novel' ? '小说' : 'RPG';
+}
+
+function viewpointLabel(vp: Story['viewpoint']) {
+  return vp === 'protagonist' ? '主角视角' : '导演视角';
+}
+
+function timeStr(iso: string) {
+  try {
+    return new Date(iso).toLocaleDateString();
+  } catch {
+    return '';
+  }
+}
 
 onMounted(async () => {
   loading.value = true;
   try {
-    cards.value = await listCharacters();
+    stories.value = await listStories();
   } catch (err: any) {
-    emit('toast', `加载角色失败：${err.message || '未知错误'}`, 'error');
+    emit('toast', `加载故事失败：${err.message || '未知错误'}`, 'error');
   } finally {
     loading.value = false;
   }
@@ -76,62 +91,58 @@ onMounted(async () => {
         <div class="star-decoration">
           <Sparkles :size="96" />
         </div>
-        <h1 class="hero-title">选择你的角色</h1>
-        <p class="hero-subtitle">每一次对话，都是一场新的启示</p>
+        <h1 class="hero-title">开始你的故事</h1>
+        <p class="hero-subtitle">AI 叙述者，为你续写每一章</p>
       </section>
 
-      <!-- 角色列表 -->
-      <section class="character-grid">
+      <!-- 故事列表 -->
+      <section class="story-grid">
         <div v-if="loading" class="empty-state">
           <Loader2 :size="32" class="spin" />
           <p>加载中...</p>
         </div>
 
-        <div v-else-if="cards.length === 0" class="empty-state">
-          <Sparkles :size="40" class="empty-icon" />
-          <p class="empty-title">还没有角色</p>
-          <p class="empty-hint">创建你的第一个角色，开启对话之旅</p>
-          <button class="create-btn" @click="emit('createCharacter')">
+        <div v-else-if="stories.length === 0" class="empty-state">
+          <BookOpen :size="40" class="empty-icon" />
+          <p class="empty-title">还没有故事</p>
+          <p class="empty-hint">创建你的第一个故事，开启叙事之旅</p>
+          <button class="create-btn" @click="emit('createStory')">
             <Plus :size="18" />
-            <span>创建角色</span>
+            <span>新建故事</span>
           </button>
         </div>
 
         <template v-else>
           <button
-            v-for="card in cards"
-            :key="card.id"
-            class="character-card"
-            @click="emit('selectCharacter', card)"
+            v-for="story in stories"
+            :key="story.id"
+            class="story-card"
+            @click="emit('play', story)"
           >
-            <div
-              class="card-banner"
-              :style="{ background: readCharacterTheme(card).cardBg }"
-            >
-              <div class="card-avatar" :style="{ background: readCharacterTheme(card).iconBg, color: readCharacterTheme(card).iconColor }">
-                <img v-if="card.avatar_img" :src="card.avatar_img" :alt="card.name" class="avatar-img" />
-                <User v-else :size="28" />
+            <div class="card-banner">
+              <div class="card-avatar">
+                <BookOpen :size="28" />
               </div>
-              <span v-if="card.tags.length" class="card-badge" :style="{ background: readCharacterTheme(card).cardBorder }">
-                {{ card.tags[0] }}
-              </span>
+              <span class="card-badge" :class="story.mode">{{ modeLabel(story.mode) }}</span>
             </div>
             <div class="card-body">
-              <h3 class="card-title">{{ card.name }}</h3>
-              <p class="card-desc">{{ card.description || '暂无描述' }}</p>
-              <div v-if="card.tags.length > 1" class="card-tags">
-                <span v-for="tag in card.tags.slice(1)" :key="tag" class="card-tag">{{ tag }}</span>
+              <h3 class="card-title">{{ story.title }}</h3>
+              <p class="card-desc">{{ story.world_setting || '暂无世界观设定' }}</p>
+              <div class="card-tags">
+                <span class="card-tag">{{ viewpointLabel(story.viewpoint) }}</span>
+                <span v-for="tag in story.tags" :key="tag" class="card-tag">{{ tag }}</span>
+                <span class="card-time">更新于 {{ timeStr(story.updated_at) }}</span>
               </div>
             </div>
           </button>
 
-          <button class="character-card create-card" @click="emit('createCharacter')">
+          <button class="story-card create-card" @click="emit('createStory')">
             <div class="card-banner create-banner">
               <Plus :size="40" />
             </div>
             <div class="card-body">
-              <h3 class="card-title">创建角色</h3>
-              <p class="card-desc">定义你的专属 AI 对话伙伴</p>
+              <h3 class="card-title">新建故事</h3>
+              <p class="card-desc">小说续写或文字冒险，由你设定世界观</p>
             </div>
           </button>
         </template>
@@ -257,26 +268,26 @@ onMounted(async () => {
   font-style: italic;
 }
 
-/* 角色卡片网格 */
-.character-grid {
+/* 故事卡片网格 */
+.story-grid {
   display: grid;
   grid-template-columns: 1fr;
   gap: 24px;
 }
 
 @media (min-width: 768px) {
-  .character-grid {
+  .story-grid {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
 @media (min-width: 1100px) {
-  .character-grid {
+  .story-grid {
     grid-template-columns: repeat(3, 1fr);
   }
 }
 
-.character-card {
+.story-card {
   background: var(--color-surface-container-low);
   border: 1px solid var(--color-outline-variant);
   border-radius: 16px;
@@ -292,7 +303,7 @@ onMounted(async () => {
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
 }
 
-.character-card:hover {
+.story-card:hover {
   transform: translateY(-5px);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.1);
 }
@@ -304,6 +315,8 @@ onMounted(async () => {
   padding: 16px 20px;
   gap: 12px;
   position: relative;
+  background: var(--color-primary-container);
+  color: var(--color-primary);
 }
 
 .card-avatar {
@@ -313,15 +326,8 @@ onMounted(async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
-  border: 3px solid rgba(255, 255, 255, 0.6);
+  background: var(--color-surface-container-lowest);
   flex-shrink: 0;
-}
-
-.avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
 }
 
 .card-badge {
@@ -330,9 +336,10 @@ onMounted(async () => {
   border-radius: 50px;
   font-size: 11px;
   font-weight: 700;
-  color: #fff;
   letter-spacing: 0.05em;
 }
+.card-badge.novel { background: var(--color-secondary); color: #fff; }
+.card-badge.rpg { background: var(--color-primary); color: #fff; }
 
 .card-body {
   padding: 20px;
@@ -363,6 +370,7 @@ onMounted(async () => {
   gap: 6px;
   margin-top: 12px;
   flex-wrap: wrap;
+  align-items: center;
 }
 
 .card-tag {
@@ -372,6 +380,12 @@ onMounted(async () => {
   color: var(--color-secondary);
   font-size: 11px;
   font-weight: 600;
+}
+
+.card-time {
+  font-size: 11px;
+  color: var(--color-outline);
+  margin-left: auto;
 }
 
 /* 创建卡片 */

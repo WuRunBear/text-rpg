@@ -8,6 +8,13 @@ SUMMARY_SYSTEM_PROMPT = (
     "只输出摘要正文。"
 )
 
+SUMMARY_SYSTEM_PROMPT_NARRATIVE = (
+    "你是故事摘要助手。请把下面的旧摘要与新增剧情合并成新的故事摘要。"
+    "要求：以第三人称记录情节进展、关键事件与未了线索，"
+    "保留后续续写需要的信息（当前局面、在场人物、待办目标），不添加新信息，语言简洁，不超过300字。"
+    "只输出摘要正文。"
+)
+
 SUMMARY_MAX_TOKENS = 800
 
 
@@ -17,20 +24,23 @@ def should_summarize(messages: list[ChatMessage], threshold_tokens: int) -> bool
 
 
 def build_summary_messages(
-    old_summary: str, chunk: list[ChatMessage]
+    old_summary: str, chunk: list[ChatMessage], narrative: bool = False
 ) -> list[dict]:
+    system_prompt = (
+        SUMMARY_SYSTEM_PROMPT_NARRATIVE if narrative else SUMMARY_SYSTEM_PROMPT
+    )
     chunk_text = "\n".join(f"{m.role}: {m.content}" for m in chunk)
     user_text = f"旧摘要：\n{old_summary or '（无）'}\n\n新增对话：\n{chunk_text}"
     return [
-        {"role": "system", "content": SUMMARY_SYSTEM_PROMPT},
+        {"role": "system", "content": system_prompt},
         {"role": "user", "content": user_text},
     ]
 
 
 async def summarize(
-    old_summary: str, chunk: list[ChatMessage], llm_func
+    old_summary: str, chunk: list[ChatMessage], llm_func, narrative: bool = False
 ) -> str:
-    messages = build_summary_messages(old_summary, chunk)
+    messages = build_summary_messages(old_summary, chunk, narrative)
     return await llm_func(messages, max_tokens=SUMMARY_MAX_TOKENS)
 
 
@@ -39,6 +49,7 @@ async def roll(
     llm_func,
     threshold_tokens: int,
     chunk_messages: int,
+    narrative: bool = False,
 ) -> bool:
     if len(session.messages) <= 2:
         return False
@@ -46,7 +57,7 @@ async def roll(
         return False
     n = min(chunk_messages, len(session.messages) - 2)
     chunk = session.messages[:n]
-    new_summary = await summarize(session.summary, chunk, llm_func)
+    new_summary = await summarize(session.summary, chunk, llm_func, narrative)
     if not new_summary:
         return False
     session.summary = new_summary

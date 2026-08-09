@@ -94,11 +94,21 @@
 ## 五、下一步计划（待办）
 
 1. **配置 `.env`**：复制 `backend/.env.example` 为 `.env`，填入 LLM_API_KEY
-2. **前后端联调**：验证前端 chat → vite 代理 → FastAPI → LLM API 链路（配置页"测试连接"可直接验证）
-3. **角色管理**：把角色定义（systemPrompt 等）迁移到后端管理（参考 talemate 的角色系统）
-4. **世界状态/游戏机制**：实现类似 talemate 的 GameState、条件系统、目标追踪（state 接口已落盘，可在此基础上做）
-5. **会话列表入口**（二期可选）：App.vue/LandingScreen 提供"继续对话"，列出 `/api/sessions`
-6. **远程仓库**：用户建好仓库后推送 dev 分支
+2. **叙事引擎手动验证**：配置 LLM key 后验证 novel「继续」连贯叙事、rpg 指令推进后状态面板实时更新、NPC 台词符合 personality
+3. **远程仓库**：用户建好仓库后推送 dev 分支
+
+## 五之二、叙事引擎改造（2026-08-08 已完成）
+
+按 `docs/叙事引擎改造方案.md` 完成统一叙事引擎（小说续写 + 文字 RPG）：
+
+- **NPC 库**：`models/character.py`→`models/npc.py`（`CharacterCard`→`Npc`，新增 `role`）；存储 `data/characters`→`data/npcs`，`npc_store.migrate_legacy()` 启动自动迁移；路由 `/api/npcs`（旧 `/api/characters` 只读别名保留）
+- **Story**：`models/story.py`（`NpcRole`/`Story`，mode/viewpoint/cast/lorebook_entry_ids）、`story_store.py`、`/api/stories` CRUD
+- **叙事链路**：`services/narrator.py` 组装两模式两视角叙述者指令 + 人物卡 + 世界书 + 摘要 + rpg 状态块；`ChatRequest.continue`（JSON 别名 `continue`）触发续写指令；`memory.roll` 支持叙事摘要（narrative=True）；`/api/chat` 优先走 `session.story_id` 路径
+- **RPG 硬状态**：`services/state_updater.py` 两段式提取 `{variables, goals, current_location, inventory}`，容错解析失败保留旧状态；rpg 模式每轮回复后自动更新，可用 `state_update_enabled`/`state_update_model` 控制
+- **前端**：纯故事首页 `WelcomeScreen`；`NarrativeScreen`（继续按钮 + RPG 状态抽屉 + 导出，localStorage `ai-roleplay-story-{id}`）；`StoryManage/EditScreen`；`NpcManage/EditScreen`（原角色卡改名）；`ChatScreen.vue` 已删除；管理菜单 = 故事 / NPC库 / 导入 / 世界书 / Persona / 变量
+- **验证**：后端 pytest 86 passed；前端 `npm run build` 通过
+
+**环境**：测试用 `/www/server/pyporject_evn/textrpg/bin/python -m pytest -q`（backend 目录下）；前端 `npm install` 后 `npm run build`。
 
 ## 六、常用命令
 
@@ -111,7 +121,7 @@ npm run build        # 构建
 # 后端
 cd /home/wrb/data/code/ai/text-rpg/backend
 .venv/bin/uvicorn app.main:app --host 0.0.0.0 --port 8000
-.venv/bin/python -m pytest tests/ -q   # 单测
+/www/server/pyporject_evn/textrpg/bin/python -m pytest -q   # 单测
 
 # 镜像源
 # 克隆 GitHub 仓库加前缀：https://ghfast.top/https://github.com/...

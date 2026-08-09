@@ -4,8 +4,8 @@ import re
 from typing import Any, AsyncIterator
 
 from app.config import get_settings
-from app.models.character import CharacterCard
 from app.models.lorebook import LorebookEntry
+from app.models.npc import Npc
 from app.services import llm
 
 logger = logging.getLogger(__name__)
@@ -93,13 +93,13 @@ def _strip_fences(text: str) -> str:
     return text
 
 
-def _parse_character(char_data: dict[str, Any], name_hint: str, raw_prompt: str) -> CharacterCard:
+def _parse_character(char_data: dict[str, Any], name_hint: str, raw_prompt: str) -> Npc:
     name = str(char_data.get("name") or "").strip()
     name = name or (str(name_hint).strip() or "自定义角色")
     tags = char_data.get("tags")
     if not isinstance(tags, list):
         tags = []
-    return CharacterCard(
+    return Npc(
         id="",
         name=name[:50],
         description=str(char_data.get("description") or "").strip(),
@@ -182,7 +182,7 @@ def parse_world_response(
 
 def parse_character_response(
     text: str, name_hint: str, raw_prompt: str
-) -> CharacterCard:
+) -> Npc:
     text = _strip_fences(text)
     data = json.loads(text)
     if not isinstance(data, dict):
@@ -200,7 +200,7 @@ def parse_refine_response(text: str, limit: int) -> list[LorebookEntry]:
 
 def parse_response(
     text: str, name_hint: str, raw_prompt: str, limit_lore: int, limit_characters: int
-) -> tuple[list[CharacterCard], list[LorebookEntry]]:
+) -> tuple[list[Npc], list[LorebookEntry]]:
     text = _strip_fences(text)
     data = json.loads(text)
     if not isinstance(data, dict):
@@ -331,7 +331,7 @@ async def extract_stream(
     max_lore = max_lore_entries or settings.import_max_lore_entries
     character_names_seen: set[str] = set()
     lorebook_names_seen: set[str] = set(exclude_lorebook_names or [])
-    characters: list[CharacterCard] = []
+    characters: list[Npc] = []
     entries: list[LorebookEntry] = []
 
     async for event, item in _extract_gen(
@@ -391,8 +391,8 @@ async def extract(
     exclude_lorebook_names: list[str] | None = None,
     max_characters: int | None = None,
     max_lore_entries: int | None = None,
-) -> tuple[list[CharacterCard], list[LorebookEntry]]:
-    characters: list[CharacterCard] = []
+) -> tuple[list[Npc], list[LorebookEntry]]:
+    characters: list[Npc] = []
     entries: list[LorebookEntry] = []
     async for event, item in extract_stream(
         prompt,

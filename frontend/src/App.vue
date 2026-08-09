@@ -2,27 +2,31 @@
 import { ref, watch, onMounted, provide } from 'vue';
 import LandingScreen from './components/LandingScreen.vue';
 import WelcomeScreen from './components/WelcomeScreen.vue';
-import ChatScreen from './components/ChatScreen.vue';
+import NarrativeScreen from './components/NarrativeScreen.vue';
 import LLMConfigScreen from './components/LLMConfigScreen.vue';
 import ManageMenu, { type ManageTarget } from './components/ManageMenu.vue';
-import CharacterManageScreen from './components/CharacterManageScreen.vue';
-import CharacterEditScreen from './components/CharacterEditScreen.vue';
+import NpcManageScreen from './components/NpcManageScreen.vue';
+import NpcEditScreen from './components/NpcEditScreen.vue';
 import ImportPromptScreen from './components/ImportPromptScreen.vue';
+import StoryManageScreen from './components/StoryManageScreen.vue';
+import StoryEditScreen from './components/StoryEditScreen.vue';
 import LorebookManageScreen from './components/LorebookManageScreen.vue';
 import LorebookEditScreen from './components/LorebookEditScreen.vue';
 import ProfileScreen from './components/ProfileScreen.vue';
 import VariablesScreen from './components/VariablesScreen.vue';
 import Toast from './components/Toast.vue';
-import type { CharacterCard } from './types';
+import type { Story } from './types';
 import { loadLLMConfig, saveLLMConfig, type LLMConfig } from './services/llmService';
 
 type Screen =
   | 'landing'
   | 'welcome'
-  | 'chat'
+  | 'narrative'
   | 'config'
-  | 'character-manage'
-  | 'character-edit'
+  | 'story-manage'
+  | 'story-edit'
+  | 'npc-manage'
+  | 'npc-edit'
   | 'import-prompt'
   | 'lorebook-manage'
   | 'lorebook-edit'
@@ -30,8 +34,9 @@ type Screen =
   | 'variables';
 
 const screen = ref<Screen>('landing');
-const activeCharacter = ref<CharacterCard | null>(null);
-const editingCharacterId = ref('');
+const activeStory = ref<Story | null>(null);
+const editingStoryId = ref('');
+const editingNpcId = ref('');
 const editingLorebookId = ref('');
 const llmConfig = ref<LLMConfig | null>(null);
 const manageOpen = ref(false);
@@ -70,23 +75,33 @@ function showtoast(message: string, type: 'success' | 'error') {
   setTimeout(() => { showToast.value = false; }, 3000);
 }
 
-function enterChat(character: CharacterCard) {
-  activeCharacter.value = character;
-  screen.value = 'chat';
+function enterNarrative(story: Story) {
+  activeStory.value = story;
+  screen.value = 'narrative';
 }
 
-function handleSelectCharacter(card: CharacterCard) {
-  enterChat(card);
+function handlePlayStory(story: Story) {
+  enterNarrative(story);
 }
 
-function handleCreateCharacter() {
-  editingCharacterId.value = '';
-  screen.value = 'character-edit';
+function handleCreateStory() {
+  editingStoryId.value = '';
+  screen.value = 'story-edit';
 }
 
-function handleEditCharacter(id: string) {
-  editingCharacterId.value = id;
-  screen.value = 'character-edit';
+function handleEditStory(id: string) {
+  editingStoryId.value = id;
+  screen.value = 'story-edit';
+}
+
+function handleCreateNpc() {
+  editingNpcId.value = '';
+  screen.value = 'npc-edit';
+}
+
+function handleEditNpc(id: string) {
+  editingNpcId.value = id;
+  screen.value = 'npc-edit';
 }
 
 function handleManageNavigate(target: ManageTarget) {
@@ -102,9 +117,11 @@ function handleSaveConfig(config: LLMConfig) {
 }
 
 function handleBack() {
-  if (screen.value === 'chat') screen.value = 'welcome';
-  else if (screen.value === 'character-manage') screen.value = 'welcome';
-  else if (screen.value === 'character-edit') screen.value = 'welcome';
+  if (screen.value === 'narrative') screen.value = 'welcome';
+  else if (screen.value === 'story-manage') screen.value = 'welcome';
+  else if (screen.value === 'story-edit') screen.value = 'welcome';
+  else if (screen.value === 'npc-manage') screen.value = 'welcome';
+  else if (screen.value === 'npc-edit') screen.value = 'welcome';
   else if (screen.value === 'import-prompt') screen.value = 'welcome';
   else if (screen.value === 'lorebook-manage') screen.value = 'welcome';
   else if (screen.value === 'lorebook-edit') screen.value = 'welcome';
@@ -123,14 +140,14 @@ function handleBack() {
         key="welcome"
         @config="screen = 'config'"
         @manage="manageOpen = true"
-        @select-character="handleSelectCharacter"
-        @create-character="handleCreateCharacter"
+        @play="handlePlayStory"
+        @create-story="handleCreateStory"
         @toast="(msg, type) => showtoast(msg, type)"
       />
-      <ChatScreen
-        v-else-if="screen === 'chat' && activeCharacter"
-        key="chat"
-        :character="activeCharacter"
+      <NarrativeScreen
+        v-else-if="screen === 'narrative' && activeStory"
+        key="narrative"
+        :story="activeStory"
         @back="handleBack"
         @toast="(msg, type) => showtoast(msg, type)"
       />
@@ -141,27 +158,44 @@ function handleBack() {
         @back="handleBack"
         @save="handleSaveConfig"
       />
-      <CharacterManageScreen
-        v-else-if="screen === 'character-manage'"
-        key="character-manage"
+      <StoryManageScreen
+        v-else-if="screen === 'story-manage'"
+        key="story-manage"
         @back="handleBack"
-        @create="handleCreateCharacter"
-        @edit="handleEditCharacter"
+        @create="handleCreateStory"
+        @edit="handleEditStory"
+        @play="handlePlayStory"
+        @toast="(msg, type) => showtoast(msg, type)"
+      />
+      <StoryEditScreen
+        v-else-if="screen === 'story-edit'"
+        key="story-edit"
+        :story-id="editingStoryId || undefined"
+        @back="handleBack"
+        @saved="() => { screen = 'story-manage' }"
+        @toast="(msg, type) => showtoast(msg, type)"
+      />
+      <NpcManageScreen
+        v-else-if="screen === 'npc-manage'"
+        key="npc-manage"
+        @back="handleBack"
+        @create="handleCreateNpc"
+        @edit="handleEditNpc"
         @toast="(msg, type) => showtoast(msg, type)"
       />
       <ImportPromptScreen
         v-else-if="screen === 'import-prompt'"
         key="import-prompt"
         @back="handleBack"
-        @saved="() => { screen = 'character-manage' }"
+        @saved="() => { screen = 'npc-manage' }"
         @toast="(msg, type) => showtoast(msg, type)"
       />
-      <CharacterEditScreen
-        v-else-if="screen === 'character-edit'"
-        key="character-edit"
-        :character-id="editingCharacterId || undefined"
+      <NpcEditScreen
+        v-else-if="screen === 'npc-edit'"
+        key="npc-edit"
+        :npc-id="editingNpcId || undefined"
         @back="handleBack"
-        @saved="() => { screen = 'character-manage' }"
+        @saved="() => { screen = 'npc-manage' }"
         @toast="(msg, type) => showtoast(msg, type)"
       />
       <LorebookManageScreen

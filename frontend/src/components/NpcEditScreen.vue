@@ -1,23 +1,24 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue';
 import { ArrowLeft, Loader2 } from 'lucide-vue-next';
-import type { CharacterCard } from '../types';
-import { createCharacter, getCharacter, updateCharacter } from '../services/characterService';
+import type { Npc } from '../types';
+import { createNpc, getNpc, updateNpc } from '../services/npcService';
 import { PRESET_THEMES, DEFAULT_CHAT_THEME, readCharacterTheme } from '../theme';
 
-const props = defineProps<{ characterId?: string }>();
+const props = defineProps<{ npcId?: string }>();
 
 const emit = defineEmits<{
   back: [];
-  saved: [card: CharacterCard];
+  saved: [npc: Npc];
   toast: [msg: string, type: 'success' | 'error'];
 }>();
 
-const isEdit = !!props.characterId;
+const isEdit = !!props.npcId;
 
 const MACRO_HINT = '{{char}}、{{user}}、{{personality}} 等宏会自动渲染以下字段。';
 
 const name = ref('');
+const role = ref('');
 const description = ref('');
 const personality = ref('');
 const scenario = ref('');
@@ -34,28 +35,29 @@ const loading = ref(false);
 const saving = ref(false);
 
 onMounted(async () => {
-  if (!props.characterId) return;
+  if (!props.npcId) return;
   loading.value = true;
   try {
-    const card = await getCharacter(props.characterId!);
-    name.value = card.name;
-    description.value = card.description;
-    personality.value = card.personality;
-    scenario.value = card.scenario;
-    first_mes.value = card.first_mes;
-    mes_example.value = card.mes_example;
-    system_prompt.value = card.system_prompt;
-    post_history_instructions.value = card.post_history_instructions;
-    alternate_greetings.value = card.alternate_greetings.join(', ');
-    tags.value = card.tags.join(', ');
-    avatar_img.value = card.avatar_img;
-    const theme = readCharacterTheme(card);
+    const npc = await getNpc(props.npcId!);
+    name.value = npc.name;
+    role.value = npc.role;
+    description.value = npc.description;
+    personality.value = npc.personality;
+    scenario.value = npc.scenario;
+    first_mes.value = npc.first_mes;
+    mes_example.value = npc.mes_example;
+    system_prompt.value = npc.system_prompt;
+    post_history_instructions.value = npc.post_history_instructions;
+    alternate_greetings.value = npc.alternate_greetings.join(', ');
+    tags.value = npc.tags.join(', ');
+    avatar_img.value = npc.avatar_img;
+    const theme = readCharacterTheme(npc);
     const idx = PRESET_THEMES.findIndex((t) => t.primaryColor === theme.primaryColor);
     themeIndex.value = idx >= 0 ? idx : 0;
-    const exSuggestions = card.extensions?.suggestions;
+    const exSuggestions = npc.extensions?.suggestions;
     if (Array.isArray(exSuggestions)) suggestions.value = exSuggestions.join(', ');
   } catch (err: any) {
-    emit('toast', `加载角色卡失败：${err.message || '未知错误'}`, 'error');
+    emit('toast', `加载 NPC 失败：${err.message || '未知错误'}`, 'error');
   } finally {
     loading.value = false;
   }
@@ -73,6 +75,7 @@ async function handleSave() {
   saving.value = true;
   const payload = {
     name: name.value.trim(),
+    role: role.value.trim(),
     description: description.value.trim(),
     personality: personality.value,
     scenario: scenario.value,
@@ -89,11 +92,11 @@ async function handleSave() {
     },
   };
   try {
-    const card = isEdit
-      ? await updateCharacter(props.characterId!, payload)
-      : await createCharacter(payload);
-    emit('toast', isEdit ? '角色已更新' : '角色已创建', 'success');
-    emit('saved', card);
+    const npc = isEdit
+      ? await updateNpc(props.npcId!, payload)
+      : await createNpc(payload);
+    emit('toast', isEdit ? 'NPC 已更新' : 'NPC 已创建', 'success');
+    emit('saved', npc);
   } catch (err: any) {
     emit('toast', `保存失败：${err.message || '未知错误'}`, 'error');
   } finally {
@@ -108,7 +111,7 @@ async function handleSave() {
       <button class="icon-btn" @click="emit('back')" aria-label="返回" title="返回">
         <ArrowLeft :size="20" />
       </button>
-      <span class="edit-title">{{ isEdit ? '编辑角色' : '新建角色' }}</span>
+      <span class="edit-title">{{ isEdit ? '编辑 NPC' : '新建 NPC' }}</span>
     </header>
 
     <div v-if="loading" class="edit-form">
@@ -119,26 +122,31 @@ async function handleSave() {
     </div>
 
     <form v-else class="edit-form" @submit.prevent="handleSave">
-      <p class="edit-desc">角色卡是提示词引擎的数据源，{{ MACRO_HINT }}</p>
+      <p class="edit-desc">NPC 是人物库中的角色，供故事通过 cast 引用。重点维护性格与台词风格，{{ MACRO_HINT }}</p>
 
       <div class="form-group">
-        <label>角色名称 <span class="required">*</span></label>
+        <label>人物名称 <span class="required">*</span></label>
         <input v-model="name" type="text" placeholder="例如：诸葛亮、巴菲特、爱因斯坦..." />
       </div>
 
       <div class="form-group">
-        <label>角色描述</label>
-        <textarea v-model="description" placeholder="一句话介绍角色背景" rows="2"></textarea>
+        <label>惯用身份 role（选填）</label>
+        <input v-model="role" type="text" placeholder="例如：军师、导师、门卫" />
       </div>
 
       <div class="form-group">
-        <label>性格与扮演规则</label>
-        <textarea v-model="personality" placeholder="性格、说话风格、扮演规则（渲染到上下文）" rows="5"></textarea>
+        <label>人物描述</label>
+        <textarea v-model="description" placeholder="一句话介绍人物背景" rows="2"></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>性格与台词风格</label>
+        <textarea v-model="personality" placeholder="性格、说话风格、扮演规则（渲染到上下文，叙述者据此保持其台词风格）" rows="5"></textarea>
       </div>
 
       <div class="form-group">
         <label>开场白 first_mes</label>
-        <textarea v-model="first_mes" placeholder="新会话注入的第一条角色消息" rows="3"></textarea>
+        <textarea v-model="first_mes" placeholder="新会话注入的第一条人物消息" rows="3"></textarea>
       </div>
 
       <div class="form-group">
@@ -153,12 +161,12 @@ async function handleSave() {
 
       <div class="form-group">
         <label>全局 system_prompt（可选覆盖）</label>
-        <textarea v-model="system_prompt" placeholder="可选，留空则按角色卡字段自动组装" rows="4"></textarea>
+        <textarea v-model="system_prompt" placeholder="可选，留空则按字段自动组装" rows="4"></textarea>
       </div>
 
       <div class="form-group">
         <label>历史末尾指令 post_history_instructions</label>
-        <textarea v-model="post_history_instructions" placeholder="如：不要跳出角色。追加在历史末尾" rows="2"></textarea>
+        <textarea v-model="post_history_instructions" placeholder="如：不要跳出人物。追加在历史末尾" rows="2"></textarea>
       </div>
 
       <div class="form-group">
@@ -177,8 +185,8 @@ async function handleSave() {
       </div>
 
       <div class="form-group">
-        <label>推荐语（逗号分隔，聊天页快捷提问）</label>
-        <textarea v-model="suggestions" placeholder="帮我分析一下..." rows="2"></textarea>
+        <label>推荐语（逗号分隔）</label>
+        <textarea v-model="suggestions" placeholder="用于叙事页快捷指令..." rows="2"></textarea>
       </div>
 
       <div class="form-group">
@@ -198,13 +206,13 @@ async function handleSave() {
       </div>
 
       <div class="theme-preview" :style="{ background: PRESET_THEMES[themeIndex].cardBg, borderColor: PRESET_THEMES[themeIndex].cardBorder }">
-        <span class="theme-preview-name">{{ name || '角色名称' }}</span>
+        <span class="theme-preview-name">{{ name || '人物名称' }}</span>
         <span class="theme-preview-badge">预览主题</span>
       </div>
 
       <button class="save-btn" type="submit" :disabled="!name.trim() || saving">
         <Loader2 v-if="saving" :size="16" class="spin" />
-        <span>{{ saving ? '保存中...' : isEdit ? '保存修改' : '创建角色' }}</span>
+        <span>{{ saving ? '保存中...' : isEdit ? '保存修改' : '创建 NPC' }}</span>
       </button>
     </form>
   </main>

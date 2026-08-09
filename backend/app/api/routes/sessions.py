@@ -2,7 +2,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.models.chat import ChatMessage
 from app.models.session import Session, SessionCreate, SessionUpdate, SessionSummary
-from app.services import character_store, store
+from app.services import npc_store, story_store, store
 
 router = APIRouter(prefix="/api", tags=["sessions"])
 
@@ -14,12 +14,23 @@ async def create_session(req: SessionCreate) -> Session:
         role_name=req.role_name,
         system_prompt=req.system_prompt,
         character_id=req.character_id,
+        story_id=req.story_id,
         messages=req.messages,
     )
+    if req.story_id:
+        story = story_store.get(req.story_id)
+        if story is None:
+            raise HTTPException(status_code=404, detail="故事不存在")
+        session.role_id = story.id
+        session.role_name = story.title
+        if story.opening:
+            session.messages.insert(
+                0, ChatMessage(role="assistant", content=story.opening)
+            )
     if req.character_id:
-        card = character_store.get(req.character_id)
+        card = npc_store.get(req.character_id)
         if card is None:
-            raise HTTPException(status_code=404, detail="角色卡不存在")
+            raise HTTPException(status_code=404, detail="NPC 不存在")
         session.role_id = card.id
         session.role_name = card.name
         if card.first_mes:
