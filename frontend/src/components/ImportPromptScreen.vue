@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { ArrowLeft, Loader2, Wand2, Plus, Trash2, Check } from 'lucide-vue-next';
-import type { Npc, LorebookEntry } from '../types';
+import type { Npc, LorebookEntry, Story } from '../types';
 import { importPrompt, createNpc } from '../services/npcService';
 import { createLorebookEntry } from '../services/lorebookService';
+import { createStory } from '../services/storyService';
 
 const emit = defineEmits<{
   back: [];
@@ -17,6 +18,7 @@ const extracting = ref(false);
 const saving = ref(false);
 const error = ref('');
 
+const story = ref<Story | null>(null);
 const cards = ref<Npc[]>([]);
 const entries = ref<LorebookEntry[]>([]);
 
@@ -26,6 +28,7 @@ async function handleExtract() {
   error.value = '';
   try {
     const result = await importPrompt(prompt.value.trim(), nameHint.value.trim());
+    story.value = { ...result.story, cast: (result.story.cast ?? []).map((c) => ({ ...c })) };
     cards.value = result.npcs.map((c) => ({ ...c }));
     entries.value = result.lorebook.map((e) => ({ ...e }));
   } catch (err: any) {
@@ -36,6 +39,7 @@ async function handleExtract() {
 }
 
 function reset() {
+  story.value = null;
   cards.value = [];
   entries.value = [];
   error.value = '';
@@ -99,9 +103,11 @@ async function handleCreate() {
   try {
     let createdCards = 0;
     let createdEntries = 0;
+    const createdNpcs: Npc[] = [];
+    const createdLore: LorebookEntry[] = [];
     for (const c of validCards) {
       try {
-        await createNpc({
+        const npc = await createNpc({
           name: c.name.trim(),
           role: c.role ?? '',
           description: c.description,
@@ -117,6 +123,7 @@ async function handleCreate() {
           avatar_img: c.avatar_img ?? '',
           extensions: {},
         });
+        createdNpcs.push(npc);
         createdCards += 1;
       } catch (err: any) {
         emit('toast', `NPC「${c.name}」创建失败：${err.message || '未知错误'}`, 'error');
@@ -126,7 +133,7 @@ async function handleCreate() {
       const name = entry.name.trim();
       if (!name) continue;
       try {
-        await createLorebookEntry({
+        const created = await createLorebookEntry({
           name,
           keys: splitList(entry.keys.join(', ')),
           content: entry.content,
@@ -138,14 +145,52 @@ async function handleCreate() {
           position: entry.position,
           recursive: entry.recursive,
         });
+        createdLore.push(created);
         createdEntries += 1;
       } catch (err: any) {
         emit('toast', `世界书条目「${name}」创建失败：${err.message || '未知错误'}`, 'error');
       }
     }
+
+    let storyTitle = '';
+    if (story.value) {
+      const npcNameMap = new Map(createdNpcs.map((n) => [n.name, n.id]));
+      const loreNameMap = new Map(createdLore.map((e) => [e.name, e.id]));
+      const cast = (story.value.cast ?? [])
+        .map((c, i) => ({
+          npc_id: createdNpcs[i]?.id ?? npcNameMap.get(c.npc_id) ?? '',
+          role: c.role ?? '',
+          intro: c.intro ?? '',
+        }))
+        .filter((c) => c.npc_id);
+      const lorebook_entry_ids = (story.value.lorebook_entry_ids ?? [])
+        .map((n) => loreNameMap.get(n) ?? '')
+        .filter((id): id is string => Boolean(id));
+      try {
+        const created = await createStory({
+          title: story.value.title.trim() || '未命名故事',
+          mode: story.value.mode,
+          viewpoint: story.value.viewpoint,
+          genre: story.value.genre,
+          world_setting: story.value.world_setting,
+          style: story.value.style,
+          opening: story.value.opening,
+          protagonist: story.value.protagonist,
+          system_prompt: story.value.system_prompt,
+          post_history_instructions: story.value.post_history_instructions,
+          cast,
+          lorebook_entry_ids,
+          tags: story.value.tags ?? [],
+        });
+        storyTitle = created.title;
+      } catch (err: any) {
+        emit('toast', `故事创建失败：${err.message || '未知错误'}`, 'error');
+      }
+    }
+
     emit(
       'toast',
-      `已创建 ${createdCards} 个 NPC${createdEntries ? `、世界书 ${createdEntries} 条` : ''}`,
+      `已创建故事《${storyTitle || '未命名故事'}》、${createdCards} 个 NPC${createdEntries ? `、世界书 ${createdEntries} 条` : ''}`,
       'success'
     );
     emit('saved');
@@ -167,7 +212,7 @@ async function handleCreate() {
     </header>
 
     <div class="import-content">
-      <p class="import-desc">粘贴已有的角色扮演设定提示词（可包含多个角色与整体世界观），AI 会自动拆分为 NPC（每个角色一个）与世界书条目（世界观/关系/地点等），确认后可创建。</p>
+      <p class="import-desc">粘贴已有的角色扮演设定提示词（可包含多个角色与整体世界观），AI 会自动拆分为故事框架、NPC（每个角色一个）与世界书条目（世界观/关系/地点等），确认后可创建。</p>
 
       <!-- 输入阶段 -->
       <template v-if="!cards.length">
@@ -204,6 +249,54 @@ async function handleCreate() {
             <ArrowLeft :size="16" />
             <span>重新输入</span>
           </button>
+        </div>
+
+        <div v-if="story" class="preview-section">
+          <div class="section-header">
+            <h3 class="section-title">故事框架</h3>
+          </div>
+          <div class="form-group">
+            <label>故事标题</label>
+            <input v-model="story.title" type="text" placeholder="未命名故事" class="entry-name" />
+          </div>
+          <div class="option-row">
+            <label class="check-item">
+              <input type="radio" value="novel" v-model="story.mode" />
+              <span>小说续写</span>
+            </label>
+            <label class="check-item">
+              <input type="radio" value="rpg" v-model="story.mode" />
+              <span>文字冒险 RPG</span>
+            </label>
+            <label class="check-item">
+              <input type="radio" value="protagonist" v-model="story.viewpoint" />
+              <span>主角视角</span>
+            </label>
+            <label class="check-item">
+              <input type="radio" value="director" v-model="story.viewpoint" />
+              <span>导演视角</span>
+            </label>
+          </div>
+          <div class="form-group">
+            <label>题材</label>
+            <input v-model="story.genre" type="text" placeholder="悬疑、玄幻..." />
+          </div>
+          <div class="form-group">
+            <label>文风</label>
+            <input v-model="story.style" type="text" placeholder="冷峻克制、诙谐轻松..." />
+          </div>
+          <div class="form-group">
+            <label>世界观</label>
+            <textarea v-model="story.world_setting" rows="4"></textarea>
+          </div>
+          <div class="form-group">
+            <label>主角（rpg 模式）</label>
+            <input v-model="story.protagonist" type="text" placeholder="主角名" />
+          </div>
+          <div class="form-group">
+            <label>开场</label>
+            <textarea v-model="story.opening" rows="3"></textarea>
+          </div>
         </div>
 
         <div class="preview-section">
@@ -330,7 +423,7 @@ async function handleCreate() {
             {{
               saving
                 ? '创建中...'
-                : `创建 ${cards.filter((c) => c.name.trim()).length}  个 NPC + ${entries.filter((e) => e.name.trim()).length} 条世界书`
+                : `创建故事 + ${cards.filter((c) => c.name.trim()).length} 个 NPC + ${entries.filter((e) => e.name.trim()).length} 条世界书`
             }}
           </span>
         </button>

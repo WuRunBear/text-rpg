@@ -1,4 +1,4 @@
-import type { LorebookEntry, Npc } from '../types';
+import type { LorebookEntry, Npc, Story } from '../types';
 import { apiFetch } from './authService';
 
 function request<T>(url: string, options?: RequestInit): Promise<T> {
@@ -32,6 +32,7 @@ export function deleteNpc(id: string): Promise<void> {
 }
 
 export interface ImportPromptResult {
+  story: Story;
   npcs: Npc[];
   lorebook: LorebookEntry[];
 }

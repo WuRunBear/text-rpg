@@ -1,24 +1,59 @@
 import json
 import logging
 import re
-from typing import Any, AsyncIterator
+from typing import Any, AsyncIterator, Callable
 
 from app.config import get_settings
 from app.models.lorebook import LorebookEntry
 from app.models.npc import Npc
+from app.models.story import NpcRole, Story
 from app.services import llm
 
 logger = logging.getLogger(__name__)
+
+ProgressFn = Callable[[dict], None]
 
 LLM_RETRIES = 2
 LLM_TEMPERATURE = 0.2
 LLM_MAX_TOKENS = 4000
 
-WORLD_PROMPT = """你是一个叙事设定解析器。请先分析用户提供的设定提示词的整体世界观。
+
+class _TaskProgress:
+    """为 progress 事件注入 stage/name 上下文，并累计尝试次数。"""
+
+    def __init__(self, progress: ProgressFn | None, stage: str, name: str = ""):
+        self.progress = progress
+        self.stage = stage
+        self.name = name
+        self.attempts = 0
+
+    def __call__(self, event: dict) -> None:
+        if event.get("event") == "attempt":
+            self.attempts += 1
+            event = {**event, "stage": self.stage, "name": self.name}
+        if self.progress is not None:
+            self.progress(event)
+
+
+def _emit(progress: ProgressFn | None, event: dict) -> None:
+    if progress is not None:
+        progress(event)
+
+WORLD_PROMPT = """你是一个叙事设定解析器。请先分析用户提供的设定提示词，提取故事框架与整体世界观。
 
 只输出 JSON 对象，不要输出任何其他文字。JSON 结构如下：
 
 {
+  "story": {
+    "title": "故事标题（概括核心设定，如《雾都迷案》）",
+    "mode": "novel 或 rpg（提示词含玩家行动/选择/游戏机制则 rpg，偏叙事文风则 novel）",
+    "viewpoint": "protagonist 或 director",
+    "genre": "题材（如悬疑、玄幻、科幻）",
+    "style": "文风（如冷峻克制、诙谐轻松）",
+    "world_setting": "用 2-3 句话精炼概括整体世界观",
+    "opening": "用叙事口吻写一段开场（第二人称或第三人称）",
+    "protagonist": "主角名（rpg 模式；原文没有则为空字符串）"
+  },
   "lorebook": [
     {
       "name": "条目名称",
@@ -34,9 +69,10 @@ WORLD_PROMPT = """你是一个叙事设定解析器。请先分析用户提供�
 
 要求：
 - 世界设定、地点、物品、势力、组织、特殊规则等拆分为独立 lorebook 条目，每条聚焦一个主题；没有可拆分内容时输出空数组 []
+- story.world_setting 与 lorebook 条目互补：前者是精炼概括，后者保留细节
 - character_names 必须列出提示词中出现的所有角色名称（至少 1 个），即使只是被提到
 - 内容必须基于原文，保留关键细节，不要编造原文没有的事实
-- position 只能是 "before_char" 或 "after_char"
+- mode 只能是 "novel" 或 "rpg"，viewpoint 只能是 "protagonist" 或 "director"，position 只能是 "before_char" 或 "after_char"
 """
 
 CHARACTER_PROMPT = """你是一个叙事设定解析器。请从设定提示词中提取指定人物的完整设定，生成一张 NPC 卡（人物库条目，供故事 cast 引用）。
@@ -172,14 +208,46 @@ def _parse_character_names(data: dict[str, Any], limit: int) -> list[str]:
     return names
 
 
+def _parse_story(data: dict[str, Any], entries: list[LorebookEntry]) -> Story:
+    raw = data.get("story")
+    if not isinstance(raw, dict):
+        raw = {}
+    title = str(raw.get("title") or "").strip()[:50] or "未命名故事"
+    mode = raw.get("mode")
+    if mode not in ("novel", "rpg"):
+        mode = "rpg"
+    viewpoint = raw.get("viewpoint")
+    if viewpoint not in ("protagonist", "director"):
+        viewpoint = "protagonist"
+    world_setting = str(raw.get("world_setting") or "").strip()
+    if not world_setting and entries:
+        world_setting = "；".join(e.content for e in entries[:3])
+    return Story(
+        id="",
+        title=title,
+        mode=mode,
+        viewpoint=viewpoint,
+        genre=str(raw.get("genre") or "").strip()[:50],
+        style=str(raw.get("style") or "").strip(),
+        opening=str(raw.get("opening") or "").strip(),
+        protagonist=str(raw.get("protagonist") or "").strip()[:50],
+        world_setting=world_setting,
+        cast=[],
+        lorebook_entry_ids=[],
+        tags=[],
+    )
+
+
 def parse_world_response(
     text: str, limit_lore: int, limit_characters: int
-) -> tuple[list[LorebookEntry], list[str]]:
+) -> tuple[Story, list[LorebookEntry], list[str]]:
     text = _strip_fences(text)
     data = json.loads(text)
     if not isinstance(data, dict):
         raise ValueError("解析结果不是 JSON 对象")
-    return _parse_lorebook(data, limit_lore), _parse_character_names(data, limit_characters)
+    entries = _parse_lorebook(data, limit_lore)
+    story = _parse_story(data, entries)
+    return story, entries, _parse_character_names(data, limit_characters)
 
 
 def parse_character_response(
@@ -233,9 +301,17 @@ def merge_lorebook(
     return merged[:limit]
 
 
-async def _llm_call_json(messages: list[dict], parse) -> Any:
+async def _llm_call_json(
+    messages: list[dict],
+    parse,
+    retries: int | None = None,
+    progress: ProgressFn | None = None,
+) -> Any:
+    retries = retries if retries is not None else LLM_RETRIES
     last_error: Exception | None = None
-    for _ in range(LLM_RETRIES):
+    for i in range(retries):
+        if progress is not None:
+            progress({"event": "attempt", "attempt": i + 1, "retries": retries})
         try:
             content = await llm.chat_messages(
                 messages,
@@ -244,11 +320,9 @@ async def _llm_call_json(messages: list[dict], parse) -> Any:
                 json_mode=True,
             )
             return parse(content)
-        except (json.JSONDecodeError, ValueError) as e:
+        except (json.JSONDecodeError, ValueError, llm.LLMError) as e:
             last_error = e
-        except llm.LLMError:
-            raise
-    raise ValueError(f"AI 解析失败（重试 {LLM_RETRIES} 次）：{last_error}")
+    raise ValueError(f"AI 解析失败（重试 {retries} 次）：{last_error}")
 
 
 async def _extract_gen(
@@ -258,6 +332,8 @@ async def _extract_gen(
     exclude_lorebook_names: list[str],
     max_characters: int,
     max_lore_entries: int,
+    retries: int | None = None,
+    progress: ProgressFn | None = None,
 ) -> AsyncIterator[tuple[str, Any]]:
     user_text = f"角色名称提示（可选，与原文冲突时以原文为准）：{name_hint}\n\n以下是设定提示词原文：\n\n{prompt}"
     if exclude_names:
@@ -271,26 +347,46 @@ async def _extract_gen(
             "lorebook 中不要重复提取这些条目。"
         )
 
-    lorebook, character_names = await _llm_call_json(
-        [{"role": "system", "content": WORLD_PROMPT}, {"role": "user", "content": user_text}],
-        lambda t: parse_world_response(t, max_lore_entries, max_characters),
+    tp_world = _TaskProgress(progress, "world")
+    _emit(
+        progress,
+        {"event": "stage", "stage": "world", "message": "正在分析世界观、故事框架与角色名单…"},
     )
+    try:
+        story, lorebook, character_names = await _llm_call_json(
+            [{"role": "system", "content": WORLD_PROMPT}, {"role": "user", "content": user_text}],
+            lambda t: parse_world_response(t, max_lore_entries, max_characters),
+            retries=retries,
+            progress=tp_world,
+        )
+        pending = [n for n in character_names if n not in exclude_names]
+
+        if not pending and not exclude_names:
+            story, lorebook, character_names = await _llm_call_json(
+                [
+                    {"role": "system", "content": WORLD_PROMPT},
+                    {"role": "user", "content": user_text + "\n\n注意：character_names 必须列出提示词中至少一个角色名称。"},
+                ],
+                lambda t: parse_world_response(t, max_lore_entries, max_characters),
+                retries=retries,
+                progress=tp_world,
+            )
+            pending = [n for n in character_names if n not in exclude_names]
+    except (ValueError, llm.LLMError) as e:
+        _emit(
+            progress,
+            {"event": "result", "stage": "world", "ok": False,
+             "attempts": tp_world.attempts, "error": str(e)},
+        )
+        raise
+    _emit(
+        progress,
+        {"event": "result", "stage": "world", "ok": True,
+         "attempts": tp_world.attempts, "names": len(character_names)},
+    )
+    yield "story", story
     for entry in lorebook:
         yield "lorebook", entry
-
-    pending = [n for n in character_names if n not in exclude_names]
-
-    if not pending and not exclude_names:
-        lorebook, character_names = await _llm_call_json(
-            [
-                {"role": "system", "content": WORLD_PROMPT},
-                {"role": "user", "content": user_text + "\n\n注意：character_names 必须列出提示词中至少一个角色名称。"},
-            ],
-            lambda t: parse_world_response(t, max_lore_entries, max_characters),
-        )
-        for entry in lorebook:
-            yield "lorebook", entry
-        pending = [n for n in character_names if n not in exclude_names]
 
     if not pending:
         pending = [name_hint or "自定义角色"]
@@ -304,6 +400,12 @@ async def _extract_gen(
 
     for name in pending:
         char_user = character_prompt_base + f"请提取角色「{name}」的完整设定。"
+        tp_char = _TaskProgress(progress, "character", name)
+        _emit(
+            progress,
+            {"event": "stage", "stage": "character", "name": name,
+             "message": f"正在提取角色「{name}」的完整设定…"},
+        )
         try:
             card = await _llm_call_json(
                 [
@@ -311,11 +413,23 @@ async def _extract_gen(
                     {"role": "user", "content": char_user},
                 ],
                 lambda t: parse_character_response(t, name, prompt),
+                retries=retries,
+                progress=tp_char,
             )
-            yield "character", card
         except (ValueError, llm.LLMError) as e:
+            _emit(
+                progress,
+                {"event": "result", "stage": "character", "name": name, "ok": False,
+                 "attempts": tp_char.attempts, "error": str(e)},
+            )
             logger.warning("角色「%s」提取失败，已跳过（下次运行将重试）：%s", name, e)
             continue
+        _emit(
+            progress,
+            {"event": "result", "stage": "character", "name": name, "ok": True,
+             "attempts": tp_char.attempts},
+        )
+        yield "character", card
 
 
 async def extract_stream(
@@ -325,6 +439,8 @@ async def extract_stream(
     exclude_lorebook_names: list[str] | None = None,
     max_characters: int | None = None,
     max_lore_entries: int | None = None,
+    retries: int | None = None,
+    progress: ProgressFn | None = None,
 ) -> AsyncIterator[tuple[str, Any]]:
     if not prompt.strip():
         raise ValueError("设定提示词不能为空")
@@ -335,6 +451,7 @@ async def extract_stream(
     lorebook_names_seen: set[str] = set(exclude_lorebook_names or [])
     characters: list[Npc] = []
     entries: list[LorebookEntry] = []
+    story: Story | None = None
 
     async for event, item in _extract_gen(
         prompt,
@@ -343,7 +460,14 @@ async def extract_stream(
         list(lorebook_names_seen),
         max_chars,
         max_lore,
+        retries,
+        progress,
     ):
+        if event == "story":
+            if story is None:
+                story = item
+                yield "story", item
+            continue
         if event == "character":
             if item.name in character_names_seen:
                 continue
@@ -357,6 +481,11 @@ async def extract_stream(
         yield event, item
 
     if characters:
+        tp_refine = _TaskProgress(progress, "refine")
+        _emit(
+            progress,
+            {"event": "stage", "stage": "refine", "message": "正在补充人物关系与隐藏设定…"},
+        )
         try:
             world_summary = "\n".join(f"- {e.name}：{e.content}" for e in entries)
             cards_summary = "\n".join(
@@ -376,14 +505,37 @@ async def extract_stream(
             additions = await _llm_call_json(
                 [{"role": "system", "content": REFINE_PROMPT}, {"role": "user", "content": refine_user}],
                 lambda t: parse_refine_response(t, max_lore),
+                retries=retries,
+                progress=tp_refine,
             )
+            added = 0
             for entry in merge_lorebook(entries, additions, max_lore)[len(entries):]:
                 if entry.name in lorebook_names_seen:
                     continue
                 lorebook_names_seen.add(entry.name)
+                entries.append(entry)
+                added += 1
                 yield "lorebook", entry
         except (ValueError, llm.LLMError) as e:
+            _emit(
+                progress,
+                {"event": "result", "stage": "refine", "ok": False,
+                 "attempts": tp_refine.attempts, "error": str(e)},
+            )
             logger.warning("世界书补充提取失败，忽略：%s", e)
+        else:
+            _emit(
+                progress,
+                {"event": "result", "stage": "refine", "ok": True,
+                 "attempts": tp_refine.attempts, "added": added},
+            )
+
+    if story is not None:
+        story.cast = [
+            NpcRole(npc_id=c.name, role=c.role or "", intro=c.description or "")
+            for c in characters
+        ]
+        story.lorebook_entry_ids = [e.name for e in entries]
 
 
 async def extract(
@@ -393,7 +545,10 @@ async def extract(
     exclude_lorebook_names: list[str] | None = None,
     max_characters: int | None = None,
     max_lore_entries: int | None = None,
-) -> tuple[list[Npc], list[LorebookEntry]]:
+    retries: int | None = None,
+    progress: ProgressFn | None = None,
+) -> tuple[Story, list[Npc], list[LorebookEntry]]:
+    story: Story | None = None
     characters: list[Npc] = []
     entries: list[LorebookEntry] = []
     async for event, item in extract_stream(
@@ -403,13 +558,19 @@ async def extract(
         exclude_lorebook_names,
         max_characters,
         max_lore_entries,
+        retries,
+        progress,
     ):
-        if event == "character":
+        if event == "story":
+            story = item
+        elif event == "character":
             characters.append(item)
         else:
             entries.append(item)
 
     if not characters:
         raise ValueError("未能提取任何 NPC")
+    if story is None:
+        raise ValueError("未能提取故事框架")
 
-    return characters, entries
+    return story, characters, entries

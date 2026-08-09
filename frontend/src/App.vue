@@ -210,7 +210,7 @@ function handleBack() {
         v-else-if="screen === 'import-prompt'"
         key="import-prompt"
         @back="handleBack"
-        @saved="() => { screen = 'npc-manage' }"
+        @saved="() => { screen = 'story-manage' }"
         @toast="(msg, type) => showtoast(msg, type)"
       />
       <NpcEditScreen

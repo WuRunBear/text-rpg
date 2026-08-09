@@ -108,6 +108,16 @@
 - **前端**：纯故事首页 `WelcomeScreen`；`NarrativeScreen`（继续按钮 + RPG 状态抽屉 + 导出，localStorage `ai-roleplay-story-{id}`）；`StoryManage/EditScreen`；`NpcManage/EditScreen`（原角色卡改名）；`ChatScreen.vue` 已删除；管理菜单 = 故事 / NPC库 / 导入 / 世界书 / Persona / 变量
 - **验证**：后端 pytest 86 passed；前端 `npm run build` 通过
 
+### 5. importer 增强（2026-08-09）：提取故事 + 世界观
+
+- 世界观阶段（WORLD_PROMPT）新增 `story` 对象输出（title/mode/viewpoint/genre/style/world_setting/opening/protagonist），mode/viewpoint 由 AI 判断、前端可改、CLI `--mode` 覆盖
+- `parse_world_response` → `(story, entries, names)`；`extract_stream` 首个事件 `("story", story)`；`extract()` → `(story, npcs, entries)`
+- story.cast 与 lorebook_entry_ids 以名称占位，CLI/前端创建层解析为真实 id；world_setting/title 缺失有兜底
+- CLI：`--commit` 先建 NPC/世界书再建故事；`--out` 分配 story id 并写 `stories/{id}.json`（产物目录可直接拷入数据目录落库）
+- CLI 新增 `--retries N`：LLM 解析失败重试次数（默认 2）；**LLM 调用错误（如「模型未返回内容」/网络错误）同样纳入重试**，耗尽后报「AI 解析失败（重试 N 次）」并跳过该角色 / 中止并提示断点续提
+- 前端导入页新增故事框架预览与创建；成功后跳转故事管理
+- **验证**：后端 pytest 98 passed；前端 `npm run build` 通过
+
 **环境**：测试用 `/www/server/pyporject_evn/textrpg/bin/python -m pytest -q`（backend 目录下）；前端 `npm install` 后 `npm run build`。
 
 ## 六、常用命令
