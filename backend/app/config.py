@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     state_update_enabled: bool = True
     state_update_model: str = ""
 
+    admin_username: str = "admin"
+    admin_password: str = ""
+    jwt_secret: str = "dev-secret-change-me"
+    jwt_expire_minutes: int = 720
+
     host: str = "0.0.0.0"
     port: int = 8000
     cors_origins: list[str] = ["http://localhost:5173", "http://localhost:5174"]

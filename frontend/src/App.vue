@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, watch, onMounted, provide } from 'vue';
-import LandingScreen from './components/LandingScreen.vue';
+import { ref, watch, onMounted, onUnmounted, provide } from 'vue';
+import LoginScreen from './components/LoginScreen.vue';
 import WelcomeScreen from './components/WelcomeScreen.vue';
 import NarrativeScreen from './components/NarrativeScreen.vue';
 import LLMConfigScreen from './components/LLMConfigScreen.vue';
@@ -17,9 +17,10 @@ import VariablesScreen from './components/VariablesScreen.vue';
 import Toast from './components/Toast.vue';
 import type { Story } from './types';
 import { loadLLMConfig, saveLLMConfig, type LLMConfig } from './services/llmService';
+import { clearAuth, isLoggedIn, onAuthExpired } from './services/authService';
 
 type Screen =
-  | 'landing'
+  | 'login'
   | 'welcome'
   | 'narrative'
   | 'config'
@@ -33,7 +34,7 @@ type Screen =
   | 'profile'
   | 'variables';
 
-const screen = ref<Screen>('landing');
+const screen = ref<Screen>(isLoggedIn() ? 'welcome' : 'login');
 const activeStory = ref<Story | null>(null);
 const editingStoryId = ref('');
 const editingNpcId = ref('');
@@ -47,6 +48,8 @@ const showToast = ref(false);
 // 主题系统
 const theme = ref<'light' | 'dark'>('light');
 
+let offAuthExpired: (() => void) | null = null;
+
 onMounted(() => {
   const saved = localStorage.getItem('theme-mode') as 'light' | 'dark' | null;
   if (saved) theme.value = saved;
@@ -54,6 +57,15 @@ onMounted(() => {
 
   const config = loadLLMConfig();
   if (config) llmConfig.value = config;
+
+  offAuthExpired = onAuthExpired(() => {
+    manageOpen.value = false;
+    screen.value = 'login';
+  });
+});
+
+onUnmounted(() => {
+  offAuthExpired?.();
 });
 
 watch(theme, (t) => {
@@ -73,6 +85,17 @@ function showtoast(message: string, type: 'success' | 'error') {
   toastType.value = type;
   showToast.value = true;
   setTimeout(() => { showToast.value = false; }, 3000);
+}
+
+function handleLogin() {
+  screen.value = 'welcome';
+}
+
+function handleLogout() {
+  clearAuth();
+  manageOpen.value = false;
+  activeStory.value = null;
+  screen.value = 'login';
 }
 
 function enterNarrative(story: Story) {
@@ -134,7 +157,7 @@ function handleBack() {
 <template>
   <div class="app-root">
     <Transition name="fade" mode="out-in">
-      <LandingScreen v-if="screen === 'landing'" key="landing" @start="screen = 'welcome'" />
+      <LoginScreen v-if="screen === 'login'" key="login" @login="handleLogin" />
       <WelcomeScreen
         v-else-if="screen === 'welcome'"
         key="welcome"
@@ -233,7 +256,7 @@ function handleBack() {
     </Transition>
 
     <Transition name="fade">
-      <ManageMenu v-if="manageOpen" @close="manageOpen = false" @navigate="handleManageNavigate" />
+      <ManageMenu v-if="manageOpen" @close="manageOpen = false" @navigate="handleManageNavigate" @logout="handleLogout" />
     </Transition>
   </div>
 </template>

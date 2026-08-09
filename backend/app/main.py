@@ -1,7 +1,8 @@
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
+    auth,
     chat,
     importer,
     lorebook,
@@ -13,6 +14,7 @@ from app.api.routes import (
 )
 from app.config import get_settings
 from app.services import npc_store
+from app.services.auth import require_auth
 
 settings = get_settings()
 
@@ -28,14 +30,15 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-app.include_router(chat.router)
-app.include_router(state.router)
-app.include_router(sessions.router)
-app.include_router(npcs.router)
-app.include_router(stories.router)
-app.include_router(lorebook.router)
-app.include_router(profile.router)
-app.include_router(importer.router)
+app.include_router(auth.router)
+app.include_router(chat.router, dependencies=[Depends(require_auth)])
+app.include_router(state.router, dependencies=[Depends(require_auth)])
+app.include_router(sessions.router, dependencies=[Depends(require_auth)])
+app.include_router(npcs.router, dependencies=[Depends(require_auth)])
+app.include_router(stories.router, dependencies=[Depends(require_auth)])
+app.include_router(lorebook.router, dependencies=[Depends(require_auth)])
+app.include_router(profile.router, dependencies=[Depends(require_auth)])
+app.include_router(importer.router, dependencies=[Depends(require_auth)])
 
 
 @app.get("/api/health")

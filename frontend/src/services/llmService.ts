@@ -1,3 +1,5 @@
+import { apiFetch } from './authService';
+
 export interface LLMConfig {
   modelName: string;
 }
@@ -21,39 +23,24 @@ export function loadLLMConfig(): LLMConfig | null {
   }
 }
 
-async function parseError(res: Response): Promise<string> {
-  try {
-    const data = await res.json();
-    if (data?.detail) {
-      return typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
-    }
-  } catch {
-    // ignore
-  }
-  return res.statusText || `HTTP ${res.status}`;
-}
-
 export async function testConnection(): Promise<{ success: boolean; message: string }> {
   try {
-    const res = await fetch('/api/test-connection', {
+    const data = await apiFetch<{ success?: boolean; message?: string }>('/api/test-connection', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ base_url: '', api_key: '', model_name: '' }),
     });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok && typeof data.success === 'boolean') {
+    if (typeof data?.success === 'boolean') {
       return { success: data.success, message: data.message || '' };
     }
-    return { success: false, message: await parseError(res) };
+    return { success: false, message: '响应格式异常' };
   } catch (err: any) {
     return { success: false, message: `连接失败：${err.message || '未知错误'}` };
   }
 }
 
 export async function chat(sessionId: string, userInput: string, continueFlag = false): Promise<string> {
-  const res = await fetch('/api/chat', {
+  const data = await apiFetch<{ content?: string }>('/api/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       session_id: sessionId,
       user_input: userInput,
@@ -61,11 +48,6 @@ export async function chat(sessionId: string, userInput: string, continueFlag = 
     }),
   });
 
-  if (!res.ok) {
-    throw new Error(await parseError(res));
-  }
-
-  const data = await res.json();
   if (typeof data.content === 'string' && data.content) {
     return data.content;
   }

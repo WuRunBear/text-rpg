@@ -1,24 +1,8 @@
 import type { LorebookEntry } from '../types';
+import { apiFetch } from './authService';
 
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
-    headers: { 'Content-Type': 'application/json' },
-    ...options,
-  });
-  if (!res.ok) {
-    let detail = res.statusText || `HTTP ${res.status}`;
-    try {
-      const data = await res.json();
-      if (data?.detail) {
-        detail = typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail);
-      }
-    } catch {
-      // ignore
-    }
-    throw new Error(detail);
-  }
-  if (res.status === 204) return undefined as T;
-  return res.json();
+function request<T>(url: string, options?: RequestInit): Promise<T> {
+  return apiFetch<T>(url, options);
 }
 
 export function listLorebook(): Promise<LorebookEntry[]> {

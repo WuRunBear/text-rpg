@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Users, BookOpen, UserCircle, SlidersHorizontal, X, Wand2, ScrollText } from 'lucide-vue-next';
+import { Users, BookOpen, UserCircle, SlidersHorizontal, X, Wand2, ScrollText, LogOut } from 'lucide-vue-next';
 
 export type ManageTarget = 'story-manage' | 'npc-manage' | 'import-prompt' | 'lorebook-manage' | 'profile' | 'variables';
 
 const emit = defineEmits<{
   close: [];
   navigate: [target: ManageTarget];
+  logout: [];
 }>();
 
 const items: { target: ManageTarget; title: string; desc: string; icon: typeof Users }[] = [
@@ -39,6 +40,15 @@ const items: { target: ManageTarget; title: string; desc: string; icon: typeof U
         <div class="manage-item-body">
           <span class="manage-item-title">{{ item.title }}</span>
           <span class="manage-item-desc">{{ item.desc }}</span>
+        </div>
+      </button>
+      <button class="manage-item logout-item" @click="emit('logout')">
+        <div class="manage-item-icon">
+          <LogOut :size="22" />
+        </div>
+        <div class="manage-item-body">
+          <span class="manage-item-title">退出登录</span>
+          <span class="manage-item-desc">注销当前账号并返回登录页</span>
         </div>
       </button>
     </div>
@@ -152,5 +162,14 @@ const items: { target: ManageTarget; title: string; desc: string; icon: typeof U
 .manage-item-desc {
   font-size: 12px;
   color: var(--color-on-surface-variant);
+}
+
+.logout-item:hover {
+  border-color: var(--toast-error-text);
+}
+
+.logout-item .manage-item-icon {
+  background: var(--toast-error-bg);
+  color: var(--toast-error-text);
 }
 </style>
