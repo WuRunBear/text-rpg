@@ -14,7 +14,7 @@ LLM_RETRIES = 2
 LLM_TEMPERATURE = 0.2
 LLM_MAX_TOKENS = 4000
 
-WORLD_PROMPT = """你是一个角色扮演设定解析器。请先分析用户提供的设定提示词的整体世界观。
+WORLD_PROMPT = """你是一个叙事设定解析器。请先分析用户提供的设定提示词的整体世界观。
 
 只输出 JSON 对象，不要输出任何其他文字。JSON 结构如下：
 
@@ -39,13 +39,14 @@ WORLD_PROMPT = """你是一个角色扮演设定解析器。请先分析用户�
 - position 只能是 "before_char" 或 "after_char"
 """
 
-CHARACTER_PROMPT = """你是一个角色扮演设定解析器。请从设定提示词中提取指定角色的完整设定，生成一张角色卡。
+CHARACTER_PROMPT = """你是一个叙事设定解析器。请从设定提示词中提取指定人物的完整设定，生成一张 NPC 卡（人物库条目，供故事 cast 引用）。
 
 只输出 JSON 对象，不要输出任何其他文字。JSON 结构如下：
 
 {
-  "name": "角色名",
-  "description": "一句话角色描述",
+  "name": "人物名",
+  "role": "惯用身份（如军师、门卫；原文没有则为空字符串）",
+  "description": "一句话人物描述",
   "personality": "性格、说话风格、扮演规则（完整保留原文相关段落）",
   "scenario": "世界场景/开局设定",
   "first_mes": "开场白（原文没有就根据人设创作一句贴合语气的话，不要空）",
@@ -56,11 +57,11 @@ CHARACTER_PROMPT = """你是一个角色扮演设定解析器。请从设定提�
 }
 
 要求：
-- 只提取指定角色的设定，该角色的 personality 完整保留原文相关段落，不要包含或合并其他角色的内容
+- 只提取指定人物的设定，该人物的 personality 完整保留原文相关段落，不要包含或合并其他角色的内容
 - 内容必须基于原文，保留关键细节，不要编造原文没有的事实
 """
 
-REFINE_PROMPT = """你是一个角色扮演设定解析器。用户提供了一份设定提示词，并已提取出部分世界书条目和角色卡。请从提示词中找出尚未覆盖的、与人物关系、关键事件、隐藏设定相关的内容，补充为新的世界书条目。
+REFINE_PROMPT = """你是一个叙事设定解析器。用户提供了一份设定提示词，并已提取出部分世界书条目和 NPC 卡。请从提示词中找出尚未覆盖的、与人物关系、关键事件、隐藏设定相关的内容，补充为新的世界书条目。
 
 只输出 JSON 对象，不要输出任何其他文字。JSON 结构如下：
 
@@ -102,6 +103,7 @@ def _parse_character(char_data: dict[str, Any], name_hint: str, raw_prompt: str)
     return Npc(
         id="",
         name=name[:50],
+        role=str(char_data.get("role") or "").strip()[:50],
         description=str(char_data.get("description") or "").strip(),
         personality=str(char_data.get("personality") or "").strip(),
         scenario=str(char_data.get("scenario") or "").strip(),
@@ -362,7 +364,7 @@ async def extract_stream(
             )
             refine_user = (
                 f"已有世界书条目：\n{world_summary or '（无）'}\n\n"
-                f"已提取的角色卡：\n{cards_summary}\n\n"
+                f"已提取的 NPC：\n{cards_summary}\n\n"
                 f"以下是设定提示词原文：\n\n{prompt}\n\n"
                 f"请补充尚未覆盖的人物关系、关键事件、隐藏设定等世界书条目。"
                 + (
@@ -408,6 +410,6 @@ async def extract(
             entries.append(item)
 
     if not characters:
-        raise ValueError("未能提取任何角色卡")
+        raise ValueError("未能提取任何 NPC")
 
     return characters, entries

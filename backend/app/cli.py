@@ -114,7 +114,7 @@ async def _run(args: argparse.Namespace) -> int:
     except llm.LLMError as e:
         print(
             f"LLM 调用失败：{e}\n"
-            f"已保存角色卡 {len(created_cards)} 张、世界书 {len(created_entries)} 条，"
+            f"已保存 NPC {len(created_cards)} 个、世界书 {len(created_entries)} 条，"
             "重新运行本命令将从断点继续提取。",
             file=sys.stderr,
         )
@@ -124,7 +124,7 @@ async def _run(args: argparse.Namespace) -> int:
         return 1
 
     if args.commit:
-        print(f"已创建角色卡 {len(created_cards)} 张：")
+        print(f"已创建 NPC {len(created_cards)} 个：")
         for c in created_cards:
             print(f"  - {c}")
         if created_entries:
@@ -134,7 +134,7 @@ async def _run(args: argparse.Namespace) -> int:
         return 0
 
     print(f"解析结果已保存到：{out_dir.resolve()}")
-    print(f"角色卡 {len(created_cards)} 张：")
+    print(f"NPC {len(created_cards)} 个：")
     for c in created_cards:
         print(f"  - {c}")
     print(f"世界书 {len(created_entries)} 条：")
@@ -146,11 +146,11 @@ async def _run(args: argparse.Namespace) -> int:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m app.cli",
-        description="角色扮演引擎命令行工具",
+        description="叙事引擎命令行工具",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("import-prompt", help="从设定提示词提取角色卡与世界书")
+    p = sub.add_parser("import-prompt", help="从设定提示词提取 NPC 与世界书")
     source = p.add_mutually_exclusive_group(required=True)
     source.add_argument("--prompt", help="直接传入设定提示词")
     source.add_argument("--file", help="从文件读取设定提示词")

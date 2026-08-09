@@ -26,6 +26,7 @@ WORLD_JSON = """```json
 CHAR_JSON = """```json
 {
   "name": "张雪峰",
+  "role": "考研名师",
   "description": "考研名师",
   "personality": "东北大哥语气，快节奏段子化",
   "scenario": "普通家庭孩子来咨询志愿填报",
@@ -78,6 +79,7 @@ def test_parse_character_response():
     card = importer.parse_character_response(CHAR_JSON, "hint", PROMPT)
     assert card.id == ""
     assert card.name == "张雪峰"
+    assert card.role == "考研名师"
     assert card.personality.startswith("东北大哥语气")
     assert card.first_mes
     assert card.tags == ["导师", "志愿填报"]
@@ -170,7 +172,7 @@ def test_extract_all_characters_fail_raises(monkeypatch):
     fake_llm, calls = _queue_fake(queue)
     monkeypatch.setattr(importer.llm, "chat_messages", fake_llm)
 
-    with pytest.raises(ValueError, match="未能提取任何角色卡"):
+    with pytest.raises(ValueError, match="未能提取任何 NPC"):
         asyncio.run(importer.extract(PROMPT, ""))
 
 

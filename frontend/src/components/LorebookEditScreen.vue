@@ -168,11 +168,11 @@ async function handleSave() {
         <div class="option-row">
           <label class="check-item">
             <input type="radio" value="before_char" v-model="position" />
-            <span>角色卡前</span>
+            <span>前段</span>
           </label>
           <label class="check-item">
             <input type="radio" value="after_char" v-model="position" />
-            <span>角色卡后</span>
+            <span>后段</span>
           </label>
         </div>
       </div>
